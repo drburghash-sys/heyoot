@@ -99,6 +99,7 @@
     <b>القواعد:</b>
     <ul>
       <li>في دورك ارمِ النرد: الرقم خطوات توزّعها على لاعبيك كما تشاء.</li>
+      <li>أي قطعة تحجب المربعات التي خلفها على خط حركتك: لا تتلوّن ولا يُلعب إليها.</li>
       <li>التمرير مجاني لزميل ضمن نطاق خطواتك المتبقية في أي اتجاه.</li>
       <li>التسديد من بعيد ضمن النطاق: المرمى ٥ مناطق — الحارس يختار منطقته سرًا وأنت تختار منطقتك؛ التطابق تصدٍّ وترتد الكرة حرة قريبًا، والاختلاف هدف.</li>
       <li>ادخل مربع حامل الكرة لتخطفها (يتراجع لمربع فارغ)، وادخل مربع لاعب بلا كرة لإسقاطه (يسقط ويفوّت دوره التالي، وترجع أنت لمربعك).</li>
@@ -204,25 +205,38 @@ function hexDist(a, b) {
 }
 
 /* ======== الحركة ======== */
+// خط سداسيات مستقيم بين مربعين (للحجب والحركة مربعًا مربعًا)
+function cubeRound(x, y, z) {
+  let rx = Math.round(x), ry = Math.round(y), rz = Math.round(z);
+  const dx = Math.abs(rx - x), dy = Math.abs(ry - y), dz = Math.abs(rz - z);
+  if (dx > dy && dx > dz) rx = -ry - rz; else if (dy > dz) ry = -rx - rz; else rz = -rx - ry;
+  return { q: rx, r: rz };
+}
+function hexLine(a, b) {
+  const N = hexDist(a, b), line = [];
+  const ax = a.q, az = a.r, ay = -a.q - a.r, bx = b.q, bz = b.r, by = -b.q - b.r;
+  for (let i = 0; i <= N; i++) {
+    const t = N === 0 ? 0 : i / N;
+    line.push(cubeRound(ax + (bx - ax) * t, ay + (by - ay) * t, az + (bz - az) * t));
+  }
+  return line;
+}
+let lastPaths = {};   // playerId -> [hex,...] لمسار الحركة المرئي
 function computeReach(p) {
   reach = {};
   if (S.phase !== 'move' || S.steps <= 0 || p.down) return;
-  const seen = { [key(p.q, p.r)]: 0 };
-  const q0 = [{ q: p.q, r: p.r, d: 0 }];
-  while (q0.length) {
-    const cur = q0.shift();
-    if (cur.d >= S.steps) continue;
-    for (const [dq, dr] of DIRS) {
-      const nq = cur.q + dq, nr = cur.r + dr, k = key(nq, nr);
-      if (seen[k] !== undefined) continue;
-      if (!inBoard(nq, nr)) continue;                       // المرمى لا يُدخل — التسديد فقط
-      const occ = at(nq, nr);
-      if (occ && occ.team === p.team) continue;             // زميل يمنع
-      if (occ && occ.down) continue;                        // ساقط يشغل مربعه
-      seen[k] = cur.d + 1;
-      reach[k] = { dist: cur.d + 1 };
-      if (!occ) q0.push({ q: nq, r: nr, d: cur.d + 1 });    // مربع الخصم = نهاية (خطف/إسقاط)
-    }
+  for (let q = 0; q < COLS; q++) for (let r = 0; r < ROWS; r++) {
+    if (q === p.q && r === p.r) continue;
+    const d = hexDist(p, { q, r });
+    if (d > S.steps) continue;                              // المرمى خارج اللوحة فلا يُدخل — التسديد فقط
+    const occ = at(q, r);
+    if (occ && occ.team === p.team) continue;               // مربع زميل لا يُلعب إليه
+    if (occ && occ.down) continue;                          // ساقط يشغل مربعه
+    const line = hexLine(p, { q, r });
+    let blocked = false;
+    for (let i = 1; i < line.length - 1; i++) if (at(line[i].q, line[i].r)) { blocked = true; break; }
+    if (blocked) continue;                                  // أي قطعة تحجب ما خلفها
+    reach[key(q, r)] = { dist: d, path: line };
   }
 }
 function computePasses() {
@@ -262,9 +276,11 @@ function stepBackHex(victim, attackerFrom) {
   return best || freeNear(victim.q, victim.r, { q: victim.q, r: victim.r });
 }
 function doMove(p, nq, nr) {
-  const dist = reach[key(nq, nr)].dist;
+  const cell = reach[key(nq, nr)];
+  const dist = cell.dist;
   const from = { q: p.q, r: p.r };
   S.steps -= dist;
+  lastPaths[p.id] = cell.path ? cell.path.slice(1) : [{ q: nq, r: nr }];
   const victim = at(nq, nr);
   if (victim && victim.team !== p.team) {
     if (S.ball.kind === 'player' && S.ball.id === victim.id) {
@@ -272,10 +288,13 @@ function doMove(p, nq, nr) {
       S.ball = { kind: 'player', id: p.id };
       const back = stepBackHex(victim, from);
       victim.q = back.q; victim.r = back.r;
+      lastPaths[victim.id] = [{ q: back.q, r: back.r }];
       p.q = nq; p.r = nr;
       S.lastMsg = (p.team === 'B' ? 'الأزرق' : 'الأحمر') + ' خطف الكرة!';
     } else {
-      // إسقاط: الضحية يسقط مكانه، والمهاجم يرجع إلى مربعه
+      // إسقاط: الضحية يسقط مكانه، والمهاجم يرجع إلى مربعه (المسار المرئي ذهاب وعودة)
+      const fwd = cell.path ? cell.path.slice(1) : [{ q: nq, r: nr }];
+      lastPaths[p.id] = fwd.concat(fwd.slice(0, -1).reverse(), [from]);
       victim.down = 2;
       fallAt[victim.id] = Date.now();
       S.lastMsg = 'إسقاط! لاعب ' + (victim.team === 'B' ? 'الأزرق' : 'الأحمر') + ' ساقط وسيفوّت دوره التالي';
@@ -660,11 +679,17 @@ function render() {
   // توهّج المرمى عند إمكانية التسديد
   R3.goals.L.glow.material.opacity = (canShoot() && S.turn === 'R') ? 0.35 : 0;
   R3.goals.R.glow.material.opacity = (canShoot() && S.turn === 'B') ? 0.35 : 0;
-  // القطع: الأهداف الحركية
+  // القطع: الأهداف الحركية ومسارات مربع-بمربع
   for (const p of S.players) {
     const g = R3.pawns[p.id]; if (!g) continue;
     g.userData.target.set(wx(p.q, p.r), 0.2, wz(p.q, p.r));
     g.userData.downTarget = p.down ? -Math.PI / 2 * 0.92 : 0;
+    if (lastPaths[p.id]) {
+      g.userData.waypoints = lastPaths[p.id].map(h => new THREE.Vector3(wx(h.q, h.r), 0.2, wz(h.q, h.r)));
+      delete lastPaths[p.id];
+    } else if (!g.userData.waypoints || !g.userData.waypoints.length) {
+      if (g.position.distanceTo(g.userData.target) > 7) g.position.copy(g.userData.target);  // إعادة تشكيل: انتقال فوري
+    }
   }
   // الكرة
   const c = carrier();
@@ -709,11 +734,28 @@ function animate3D() {
   }
   for (const id in R3.pawns) {
     const g = R3.pawns[id];
-    g.position.lerp(g.userData.target, 0.16);
+    const wp = g.userData.waypoints;
+    if (wp && wp.length) {
+      // حركة واضحة مربعًا مربعًا بسرعة متوسطة
+      const tgt = wp[0];
+      const dx = tgt.x - g.position.x, dz = tgt.z - g.position.z;
+      const d = Math.hypot(dx, dz), step = 0.13;
+      if (d <= step) { g.position.x = tgt.x; g.position.z = tgt.z; wp.shift(); }
+      else { g.position.x += dx / d * step; g.position.z += dz / d * step; }
+      g.position.y = 0.2 + Math.abs(Math.sin(t * 9)) * 0.06;
+    } else {
+      g.position.lerp(g.userData.target, 0.16);
+    }
     const want = g.userData.downTarget || 0;
     g.rotation.z += (want - g.rotation.z) * 0.12;
   }
   const b = R3.ball;
+  const cNow = S ? carrier() : null;
+  if (cNow && R3.pawns[cNow.id]) {
+    const gp = R3.pawns[cNow.id].position;
+    b.userData.target.set(gp.x + (cNow.team === 'B' ? 0.66 : -0.66), 0.5, gp.z + 0.18);
+    b.userData.withPlayer = true;
+  }
   b.position.lerp(b.userData.target, 0.22);
   if (b.userData.withPlayer) b.position.y = b.userData.target.y + Math.abs(Math.sin(t * 5)) * 0.07;
   b.rotation.y += 0.02;
