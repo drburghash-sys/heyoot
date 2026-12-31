@@ -102,7 +102,7 @@
       <li>أي قطعة تحجب المربعات التي خلفها على خط حركتك: لا تتلوّن ولا يُلعب إليها.</li>
       <li>التمرير مجاني لزميل ضمن نطاق خطواتك المتبقية في أي اتجاه.</li>
       <li>التسديد من بعيد ضمن النطاق: المرمى ٥ مناطق — الحارس يختار منطقته سرًا وأنت تختار منطقتك؛ التطابق تصدٍّ وترتد الكرة حرة قريبًا، والاختلاف هدف.</li>
-      <li>ادخل مربع حامل الكرة لتخطفها (يتراجع لمربع فارغ)، وادخل مربع لاعب بلا كرة لإسقاطه (يسقط ويفوّت دوره التالي، وترجع أنت لمربعك).</li>
+      <li>ادخل مربع حامل الكرة لتخطفها: يتراجع لمربع فارغ ويسقط ويفوّت دوره التالي. وادخل مربع لاعب بلا كرة لإسقاطه (يسقط ويفوّت دوره التالي، وترجع أنت لمربعك).</li>
       <li>الفوز: أول من يسجل ٣ أهداف، أو الأعلى بعد ٤٠ دورًا، والتعادل بهدف ذهبي.</li>
     </ul>
   </div>
@@ -288,9 +288,11 @@ function doMove(p, nq, nr) {
       S.ball = { kind: 'player', id: p.id };
       const back = stepBackHex(victim, from);
       victim.q = back.q; victim.r = back.r;
+      victim.down = 2;
+      fallAt[victim.id] = Date.now();
       lastPaths[victim.id] = [{ q: back.q, r: back.r }];
       p.q = nq; p.r = nr;
-      S.lastMsg = (p.team === 'B' ? 'الأزرق' : 'الأحمر') + ' خطف الكرة!';
+      S.lastMsg = (p.team === 'B' ? 'الأزرق' : 'الأحمر') + ' خطف الكرة! وسقط حاملها وسيفوّت دوره التالي';
     } else {
       // إسقاط: الضحية يسقط مكانه، والمهاجم يرجع إلى مربعه (المسار المرئي ذهاب وعودة)
       const fwd = cell.path ? cell.path.slice(1) : [{ q: nq, r: nr }];
@@ -599,7 +601,7 @@ function init3D() {
       RG: new THREE.MeshStandardMaterial({ color: 0x212529, roughness: .3, metalness: .15 })
     };
     const pawns = {};
-    const hitGeo = new THREE.CylinderGeometry(1.15, 1.15, 2.4, 8);
+    const hitGeo = new THREE.CylinderGeometry(1.35, 1.35, 2.4, 8);
     const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
     for (const t of ['B', 'R']) STARTS[t].forEach((pos, i) => {
       const id = t + i, gk = i === 0;
@@ -638,6 +640,7 @@ function init3D() {
     animate3D();
   } catch (e) { R3 = null; }
 }
+let followMode = false, viewOffset = null;
 function fitCamera(snap) {
   if (!R3) return;
   const container = document.getElementById('gl');
@@ -646,14 +649,17 @@ function fitCamera(snap) {
   R3.camera.aspect = w / h; R3.camera.updateProjectionMatrix();
   const portrait = R3.camera.aspect < 1;
   const f = portrait ? 1.12 : (R3.camera.aspect < 1.4 ? 1.18 : 1);
-  let base;
-  if (viewMode === '3d') {
-    base = portrait ? { pos: new THREE.Vector3(54 * f, 41 * f, 0), look: new THREE.Vector3(0, 0, 0), up: [0, 1, 0] }
-                    : { pos: new THREE.Vector3(0, 25 * f, 26 * f), look: new THREE.Vector3(0, 0, -1.5), up: [0, 1, 0] };
-  } else {
-    base = portrait ? { pos: new THREE.Vector3(0.02, 66, 0), look: new THREE.Vector3(0, 0, 0), up: [1, 0, 0] }
-                    : { pos: new THREE.Vector3(0, 47, 0.02), look: new THREE.Vector3(0, 0, 0), up: [0, 1, 0] };
+  followMode = portrait;
+  if (portrait) {
+    camGoal = null;
+    if (viewMode === '3d') { viewOffset = new THREE.Vector3(0, 25, 27); R3.camera.up.set(0, 1, 0); }
+    else { viewOffset = new THREE.Vector3(0.02, 37, 0); R3.camera.up.set(1, 0, 0); }
+    if (snap) { camLookCur.set(0, 0, 0); R3.camera.position.copy(viewOffset); R3.camera.lookAt(camLookCur); }
+    return;
   }
+  let base;
+  if (viewMode === '3d') base = { pos: new THREE.Vector3(0, 25 * f, 26 * f), look: new THREE.Vector3(0, 0, -1.5), up: [0, 1, 0] };
+  else base = { pos: new THREE.Vector3(0, 47, 0.02), look: new THREE.Vector3(0, 0, 0), up: [0, 1, 0] };
   R3.camera.up.set(base.up[0], base.up[1], base.up[2]);
   camGoal = base;
   if (snap) { R3.camera.position.copy(base.pos); R3.camera.lookAt(base.look); }
@@ -670,7 +676,16 @@ function onTap3D(ev) {
   const hits = raycaster.intersectObjects(hitMeshes, false);
   if (hits.length) { onPawnTap(hits[0].object.userData.pid); return; }
   const th = raycaster.intersectObjects(Object.values(R3.tiles), false);
-  if (th.length) { const hx = th[0].object.userData.hex; onHexTap(hx.q, hx.r); }
+  if (th.length) { const hx = th[0].object.userData.hex; onHexTap(hx.q, hx.r); return; }
+  const o = raycaster.ray.origin, d = raycaster.ray.direction;
+  if (d.y < -0.0001) {
+    const tt = -o.y / d.y;
+    const px = o.x + d.x * tt, pz = o.z + d.z * tt;
+    const rr = (pz + MIDZ) / (1.5 * HS3);
+    const qq = (px + MIDX) / W3 - rr / 2;
+    const hx = cubeRound(qq, -qq - rr, rr);
+    if (inBoard(hx.q, hx.r)) onHexTap(hx.q, hx.r);
+  }
 }
 
 function render() {
@@ -678,7 +693,7 @@ function render() {
   if (!R3 || !S) return;
   // البلاطات: إعادة الضبط ثم تمييز المدى
   for (const k in R3.tiles) { R3.tiles[k].material.emissive.setHex(0x000000); }
-  for (const k in reach) { const t = R3.tiles[k]; if (t) t.material.emissive.setHex(0x8a6d00); }
+  for (const k in reach) { const t = R3.tiles[k]; if (t) t.material.emissive.setHex(0xd9a400); }
   // توهّج المرمى عند إمكانية التسديد
   R3.goals.L.glow.material.opacity = (canShoot() && S.turn === 'R') ? 0.35 : 0;
   R3.goals.R.glow.material.opacity = (canShoot() && S.turn === 'B') ? 0.35 : 0;
@@ -730,7 +745,15 @@ function animate3D() {
   requestAnimationFrame(animate3D);
   if (!R3) return;
   const t = performance.now() / 1000;
-  if (camGoal) {
+  if (followMode && viewOffset && S) {
+    // كاميرا قريبة تتبع الكرة/القطعة المختارة في الوضع العمودي
+    let fx = R3.ball.position.x, fz = R3.ball.position.z;
+    if (selected && R3.pawns[selected]) { fx = R3.pawns[selected].position.x; fz = R3.pawns[selected].position.z; }
+    fx = Math.max(-19, Math.min(19, fx)); fz = Math.max(-7.5, Math.min(7.5, fz));
+    camLookCur.lerp(new THREE.Vector3(fx, 0, fz), 0.06);
+    R3.camera.position.set(camLookCur.x + viewOffset.x, viewOffset.y, camLookCur.z + viewOffset.z);
+    R3.camera.lookAt(camLookCur);
+  } else if (camGoal) {
     R3.camera.position.lerp(camGoal.pos, 0.055);
     camLookCur.lerp(camGoal.look, 0.055);
     R3.camera.lookAt(camLookCur);
