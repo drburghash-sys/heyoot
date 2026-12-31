@@ -38,8 +38,8 @@
   .rules li { margin-right: 18px; margin-bottom: 3px; }
   /* ===== واجهة اللعب كامل الشاشة ===== */
   #gameUI { position: fixed; inset: 0; z-index: 10; background: #07270f; }
-  #gl { position: absolute; inset: 0; }
-  #gl canvas { display: block; }
+  #gl { position: absolute; inset: 0; touch-action: none; }
+  #gl canvas { display: block; touch-action: none; }
   .hudTop { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: min(680px, 96vw); background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.22); border-radius: 14px; padding: 7px 12px; backdrop-filter: blur(4px); z-index: 3; pointer-events: none; }
   .scorebar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .hudBottom { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: min(680px, 96vw); background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.22); border-radius: 14px; padding: 9px 12px; backdrop-filter: blur(4px); z-index: 3; pointer-events: none; }
@@ -704,6 +704,7 @@ function init3D() {
         if (d > 0) zoomFactor = Math.max(0.5, Math.min(1.9, zoomAtPinch * pinchD0 / d));
       }
     });
+    el.addEventListener('touchmove', e => { e.preventDefault(); }, { passive: false });
     const endPointer = e => {
       const wasTap = pointers.size === 1 && !panMoved && performance.now() - downT < 600 && pointers.has(e.pointerId);
       pointers.delete(e.pointerId);
