@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>كرة السداسيات</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background: linear-gradient(180deg, #0b3d1e 0%, #07270f 100%); color: #fff; min-height: 100vh; padding: 10px; }
+  h1 { text-align: center; font-size: 24px; margin: 4px 0 2px; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+  .sub { text-align: center; color: #bfe3c8; font-size: 13px; margin-bottom: 8px; }
+  .card { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.18); border-radius: 14px; padding: 12px; max-width: 860px; margin: 0 auto 10px; backdrop-filter: blur(4px); }
+  .modes { display: flex; flex-direction: column; gap: 10px; }
+  button { font-family: inherit; cursor: pointer; border: none; border-radius: 10px; padding: 12px 16px; font-size: 16px; font-weight: 700; color: #fff; background: linear-gradient(180deg, #2f9e44, #20702f); box-shadow: 0 3px 0 #14521f, 0 5px 10px rgba(0,0,0,.35); transition: transform .06s; }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 #14521f; }
+  button:disabled { opacity: .45; cursor: default; transform: none; }
+  button.blue { background: linear-gradient(180deg, #1971c2, #12548f); box-shadow: 0 3px 0 #0b3559, 0 5px 10px rgba(0,0,0,.35); }
+  button.red { background: linear-gradient(180deg, #e03131, #a61e1e); box-shadow: 0 3px 0 #6d1212, 0 5px 10px rgba(0,0,0,.35); }
+  button.ghost { background: rgba(255,255,255,.12); box-shadow: none; border: 1px solid rgba(255,255,255,.3); }
+  button.gold { background: linear-gradient(180deg, #f08c00, #c46f00); box-shadow: 0 3px 0 #7d4700, 0 5px 10px rgba(0,0,0,.35); }
+  input[type=text] { font-family: inherit; width: 100%; padding: 11px; border-radius: 10px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.3); color: #fff; font-size: 18px; text-align: center; letter-spacing: 3px; text-transform: uppercase; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: center; }
+  .scorebar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .team { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 800; }
+  .dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,.7); }
+  .dot.b { background: radial-gradient(circle at 35% 30%, #74c0fc, #1971c2 70%); }
+  .dot.r { background: radial-gradient(circle at 35% 30%, #ffa8a8, #e03131 70%); }
+  .score { font-size: 30px; font-weight: 900; background: rgba(0,0,0,.35); padding: 2px 18px; border-radius: 10px; letter-spacing: 2px; }
+  .turninfo { text-align: center; font-size: 15px; color: #ffe066; min-height: 22px; font-weight: 700; }
+  .msg { text-align: center; font-size: 14px; color: #d3f9d8; min-height: 20px; }
+  #boardWrap { max-width: 860px; margin: 0 auto; }
+  svg { width: 100%; height: auto; display: block; }
+  .hex { stroke: rgba(255,255,255,.28); stroke-width: 1; cursor: default; }
+  .hex.reach { stroke: #ffe066; stroke-width: 2.5; cursor: pointer; filter: brightness(1.35); }
+  .hex.passT { stroke: #66d9e8; stroke-width: 2.5; cursor: pointer; filter: brightness(1.3); }
+  .pawn { cursor: pointer; }
+  .pawn.sel .halo { display: block; }
+  .halo { display: none; fill: none; stroke: #ffe066; stroke-width: 3; }
+  .dicebox { display: flex; align-items: center; gap: 12px; justify-content: center; }
+  .die { width: 56px; height: 56px; background: linear-gradient(145deg, #ffffff, #d9d9d9); border-radius: 12px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 8px; box-shadow: 0 4px 10px rgba(0,0,0,.5), inset 0 -3px 6px rgba(0,0,0,.2); }
+  .die i { width: 11px; height: 11px; border-radius: 50%; background: #212529; align-self: center; justify-self: center; visibility: hidden; }
+  .die.rolling { animation: shake .12s infinite; }
+  @keyframes shake { 0%{transform:rotate(-7deg)} 50%{transform:rotate(6deg) translateY(-3px)} 100%{transform:rotate(-5deg)} }
+  .steps { font-size: 17px; font-weight: 800; color: #ffe066; }
+  .hidden { display: none !important; }
+  .small { font-size: 12.5px; color: #bfe3c8; line-height: 1.9; }
+  .code { font-size: 30px; font-weight: 900; letter-spacing: 6px; background: rgba(0,0,0,.4); border-radius: 10px; padding: 6px 14px; direction: ltr; }
+  a.share { color: #8ce99a; word-break: break-all; font-size: 13px; }
+  .rules { text-align: right; }
+  .rules li { margin-right: 18px; margin-bottom: 3px; }
+</style>
+</head>
+<body>
+<h1>⚽ كرة السداسيات</h1>
+<div class="sub">ملعب سداسي ثلاثي الأبعاد • ٦ ضد ٦ • الحركة بالنرد</div>
+
+<!-- شاشة اختيار الوضع -->
+<div class="card" id="menuCard">
+  <div class="modes">
+    <button id="btnAI">🤖 ضد الكمبيوتر</button>
+    <button id="btnLocal" class="blue">👥 لاعبان على نفس الجهاز</button>
+    <button id="btnOnline" class="gold">🌐 أونلاين — غرفة برمز دعوة</button>
+  </div>
+  <div id="onlineBox" class="hidden" style="margin-top:12px">
+    <div class="row">
+      <button id="btnCreate" class="gold">إنشاء غرفة جديدة</button>
+    </div>
+    <div style="height:8px"></div>
+    <input type="text" id="joinCode" maxlength="4" placeholder="رمز الغرفة">
+    <div style="height:8px"></div>
+    <div class="row">
+      <button id="btnJoin" class="blue">الانضمام إلى غرفة</button>
+    </div>
+    <div id="roomInfo" class="hidden" style="margin-top:12px; text-align:center">
+      <div class="small">رمز غرفتك — أرسله لخصمك:</div>
+      <div class="code" id="roomCodeTxt"></div>
+      <div style="height:6px"></div>
+      <a class="share" id="inviteLink" href="#"></a>
+      <div style="height:8px"></div>
+      <div class="row">
+        <button id="btnWa" class="ghost">مشاركة عبر واتساب</button>
+        <button id="btnCopy" class="ghost">نسخ الرابط</button>
+      </div>
+      <div class="msg" id="waitMsg">بانتظار انضمام الخصم…</div>
+    </div>
+  </div>
+  <div class="small rules" style="margin-top:12px">
+    <b>القواعد:</b>
+    <ul>
+      <li>في دورك ارمِ النرد: الرقم خطوات توزّعها على لاعبيك كما تشاء.</li>
+      <li>حامل الكرة يتحرك بها، والتمرير لزميل في خط مستقيم يستهلك خطوات بقدر المسافة — وخصم على الخط يقطع التمريرة.</li>
+      <li>ادخل مربع خصم: إن كانت الكرة معه أخذتها، وإن لم تكن معه سقط ورجع إلى موضعه الابتدائي.</li>
+      <li>الهدف بدخول حامل الكرة مربع مرمى الخصم. الفوز: أول من يسجل ٣ أهداف، أو الأعلى بعد ٤٠ دورًا (وعند التعادل: الهدف الذهبي).</li>
+    </ul>
+  </div>
+</div>
+
+<!-- شريط النتيجة -->
+<div class="card hidden" id="scoreCard">
+  <div class="scorebar">
+    <div class="team"><span class="dot b"></span> الأزرق</div>
+    <div class="score"><span id="scoreB">0</span> - <span id="scoreR">0</span></div>
+    <div class="team">الأحمر <span class="dot r"></span></div>
+  </div>
+  <div class="turninfo" id="turnInfo"></div>
+  <div class="msg" id="msgLine"></div>
+</div>
+
+<!-- الملعب -->
+<div id="boardWrap" class="hidden">
+  <svg id="pitch" viewBox="0 0 920 500" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+
+<!-- لوحة التحكم -->
+<div class="card hidden" id="ctrlCard">
+  <div class="dicebox">
+    <div class="die" id="dieBox"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="steps" id="stepsTxt"></div>
+  </div>
+  <div style="height:10px"></div>
+  <div class="row">
+    <button id="btnRoll">🎲 رمي النرد</button>
+    <button id="btnPass" class="blue" disabled>↗️ تمرير</button>
+    <button id="btnEnd" class="red" disabled>⏭️ إنهاء الدور</button>
+  </div>
+  <div style="height:8px"></div>
+  <div class="row">
+    <button id="btnNew" class="ghost">مباراة جديدة</button>
+    <button id="btnMenu" class="ghost">القائمة الرئيسية</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ======== كرة السداسيات — ملعب سداسي، ٦ ضد ٦، حركة بالنرد ======== */
+const COLS = 14, ROWS = 9, MID = 4;
+const GOAL_L = { q: -1, r: MID }, GOAL_R = { q: COLS, r: MID };
+const DIRS = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
+const key = (q, r) => q + ',' + r;
+const inBoard = (q, r) => q >= 0 && q < COLS && r >= 0 && r < ROWS;
+const GOALS_TO_WIN = 3, MAX_TURNS = 40;
+
+const STARTS = {
+  B: [ [1,4],[3,2],[3,6],[5,4],[6,2],[6,6] ],
+  R: [ [12,4],[10,2],[10,6],[8,4],[7,2],[7,6] ]
+};
+const KICKOFF = { B: 3, R: 3 }; // index of midfielder who starts with the ball
+
+let S = null;           // game state
+let mode = 'ai';        // 'ai' | 'local' | 'online'
+let myTeam = 'B';       // in online: host=B guest=R
+let selected = null;    // selected player id
+let passMode = false;
+let reach = {};         // key -> {dist, path:[ids]} for selected player
+let passTargets = {};   // playerId -> cost
+let online = { mq: null, code: null, isHost: false, connected: false, seq: 0, guestIn: false };
+
+function newState(starter) {
+  const players = [];
+  for (const t of ['B', 'R']) STARTS[t].forEach((p, i) => players.push({
+    id: t + i, team: t, gk: i === 0, q: p[0], r: p[1], sq: p[0], sr: p[1]
+  }));
+  return {
+    players, ball: starter + KICKOFF[starter],
+    turn: starter, phase: 'roll', steps: 0, die: 0,
+    scoreB: 0, scoreR: 0, turns: 1, golden: false, winner: null,
+    lastMsg: starter === 'B' ? 'دور الأزرق — ارمِ النرد' : 'دور الأحمر — ارمِ النرد'
+  };
+}
+const P = id => S.players.find(p => p.id === id);
+const at = (q, r) => S.players.find(p => p.q === q && p.r === r);
+const carrier = () => P(S.ball);
+
+/* ======== الإسقاط المنظوري (شكل ٣D) ======== */
+const HS = 27; // hex size
+const W3 = Math.sqrt(3) * HS;
+function rawXY(q, r) { return { x: 46 + W3 * (q + r / 2), y: 92 + 1.5 * HS * r }; }
+const CXp = 460, YMAX = 92 + 1.5 * HS * (ROWS - 1);
+function proj(x, y) {
+  const t = (y - 40) / (YMAX + 60);              // 0 top .. 1 bottom
+  const kx = 0.90 + 0.13 * t;                    // top narrower = perspective
+  return { x: CXp + (x - CXp) * kx, y: 40 + (y - 40) * 0.88 };
+}
+function hexPoints(q, r) {
+  const c = rawXY(q, r), pts = [];
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI / 180 * (60 * i - 30);
+    const px = c.x + HS * Math.cos(a), py = c.y + HS * Math.sin(a);
+    const pp = proj(px, py); pts.push(pp.x.toFixed(1) + ',' + pp.y.toFixed(1));
+  }
+  return pts.join(' ');
+}
+const center = (q, r) => { const c = rawXY(q, r); return proj(c.x, c.y); };
+
+/* ======== الرسم ======== */
+const svg = document.getElementById('pitch');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  (parent || svg).appendChild(e); return e;
+}
+function render() {
+  svg.innerHTML = '';
+  // defs: gradients for 3D pawns
+  const defs = el('defs', {});
+  defs.innerHTML =
+    '<radialGradient id="gB" cx="35%" cy="30%"><stop offset="0%" stop-color="#a5d8ff"/><stop offset="60%" stop-color="#339af0"/><stop offset="100%" stop-color="#1864ab"/></radialGradient>' +
+    '<radialGradient id="gR" cx="35%" cy="30%"><stop offset="0%" stop-color="#ffc9c9"/><stop offset="60%" stop-color="#fa5252"/><stop offset="100%" stop-color="#a61e1e"/></radialGradient>' +
+    '<radialGradient id="gGB" cx="35%" cy="30%"><stop offset="0%" stop-color="#ffe8a3"/><stop offset="60%" stop-color="#fab005"/><stop offset="100%" stop-color="#b97d04"/></radialGradient>' +
+    '<radialGradient id="gGR" cx="35%" cy="30%"><stop offset="0%" stop-color="#d8f5a2"/><stop offset="60%" stop-color="#94d82d"/><stop offset="100%" stop-color="#5c940d"/></radialGradient>' +
+    '<linearGradient id="grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2b8a3e"/><stop offset="100%" stop-color="#40b04f"/></linearGradient>' +
+    '<linearGradient id="net" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e7f5ff"/><stop offset="100%" stop-color="#a5d8ff"/></linearGradient>';
+  // stadium backdrop
+  el('rect', { x: 0, y: 0, width: 920, height: 500, fill: '#14532d' });
+  el('rect', { x: 0, y: 0, width: 920, height: 46, fill: '#0b3d1e' });
+  for (let i = 0; i < 46; i++) el('circle', { cx: 12 + i * 20, cy: 16 + (i % 3) * 8, r: 3.2, fill: ['#ffd43b', '#74c0fc', '#ffa8a8', '#d0bfff'][i % 4], opacity: .8 });
+  // pitch slab with shadow (3D base)
+  const tl = proj(14, 58), br = proj(886, 452);
+  el('polygon', { points: `${tl.x},${tl.y + 14} ${br.x},${tl.y + 14} ${br.x + 6},${br.y + 18} ${tl.x + 6},${br.y + 18}`, fill: '#0a2e16' });
+  el('polygon', { points: `${tl.x},${tl.y} ${br.x},${tl.y} ${br.x},${br.y} ${tl.x},${br.y}`, fill: 'url(#grass)', stroke: '#ffffff', 'stroke-width': 2, opacity: .96 });
+  // goals (nets)
+  drawGoal(GOAL_L, 'L'); drawGoal(GOAL_R, 'R');
+  // hexes
+  for (let r = 0; r < ROWS; r++) for (let q = 0; q < COLS; q++) {
+    const k = key(q, r);
+    const poly = el('polygon', { points: hexPoints(q, r), class: 'hex', fill: ((q + r) % 2 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.045)'), 'data-k': k });
+    if (reach[k]) { poly.classList.add('reach'); poly.addEventListener('click', () => onHexTap(q, r)); }
+  }
+  // pass target highlights
+  if (passMode) for (const pid in passTargets) {
+    const t = P(pid), c = center(t.q, t.r);
+    el('circle', { cx: c.x, cy: c.y - 6, r: 24, fill: 'none', stroke: '#66d9e8', 'stroke-width': 3, 'stroke-dasharray': '6 4', class: 'hex passT' })
+      .addEventListener('click', () => doPass(pid));
+  }
+  // midfield line + center circle hints
+  // pawns sorted by y so lower ones overlap upper (depth)
+  const sorted = [...S.players].sort((a, b) => center(a.q, a.r).y - center(b.q, b.r).y);
+  for (const p of sorted) drawPawn(p);
+  updatePanel();
+}
+function drawGoal(g, side) {
+  const c = center(g.q, g.r);
+  const w = 30, h = 64;
+  const x = side === 'L' ? c.x - w + 8 : c.x - 8;
+  el('rect', { x, y: c.y - h / 2, width: w, height: h, fill: 'url(#net)', opacity: .55, stroke: '#fff', 'stroke-width': 2 });
+  for (let i = 1; i < 4; i++) el('line', { x1: x, y1: c.y - h / 2 + i * (h / 4), x2: x + w, y2: c.y - h / 2 + i * (h / 4), stroke: '#ffffff', 'stroke-width': .7, opacity: .6 });
+  el('rect', { x, y: c.y - h / 2, width: w, height: h, fill: 'none', stroke: '#fff', 'stroke-width': 2.5 });
+}
+function drawPawn(p) {
+  const c = center(p.q, p.r);
+  const g = el('g', { class: 'pawn' + (selected === p.id ? ' sel' : ''), transform: `translate(${c.x},${c.y})` });
+  el('circle', { cx: 0, cy: -4, r: 21, class: 'halo' }, g);
+  el('ellipse', { cx: 0, cy: 10, rx: 16, ry: 5.5, fill: 'rgba(0,0,0,.35)' }, g); // shadow
+  const grad = p.gk ? (p.team === 'B' ? 'gGB' : 'gGR') : (p.team === 'B' ? 'gB' : 'gR');
+  // body (pawn shape)
+  el('path', { d: 'M -13 10 C -11 0 -8 -4 -5 -8 L 5 -8 C 8 -4 11 0 13 10 Z', fill: `url(#${grad})`, stroke: 'rgba(0,0,0,.35)', 'stroke-width': 1 }, g);
+  el('ellipse', { cx: 0, cy: 10, rx: 13, ry: 3.6, fill: `url(#${grad})`, stroke: 'rgba(0,0,0,.35)', 'stroke-width': 1 }, g);
+  el('circle', { cx: 0, cy: -15, r: 8.5, fill: `url(#${grad})`, stroke: 'rgba(0,0,0,.35)', 'stroke-width': 1 }, g); // head
+  if (p.gk) { const t = el('text', { x: 0, y: -12, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 900, fill: '#212529' }, g); t.textContent = 'ح'; }
+  if (S.ball === p.id) { // the ball at his feet
+    const b = el('g', { transform: 'translate(12,6)' }, g);
+    el('circle', { cx: 0, cy: 0, r: 7.5, fill: '#fff', stroke: '#212529', 'stroke-width': 1.2 }, b);
+    el('circle', { cx: 0, cy: 0, r: 2.4, fill: '#212529' }, b);
+    el('circle', { cx: -4.5, cy: -3.5, r: 1.5, fill: '#212529' }, b);
+    el('circle', { cx: 4.5, cy: 3.5, r: 1.5, fill: '#212529' }, b);
+    el('circle', { cx: 4.5, cy: -3.5, r: 1.5, fill: '#212529' }, b);
+  }
+  g.addEventListener('click', () => onPawnTap(p.id));
+}
+
+/* ======== منطق اللعب ======== */
+function computeReach(p) {
+  reach = {};
+  if (S.phase !== 'move' || S.steps <= 0) return;
+  const seen = { [key(p.q, p.r)]: 0 };
+  const q0 = [{ q: p.q, r: p.r, d: 0 }];
+  while (q0.length) {
+    const cur = q0.shift();
+    if (cur.d >= S.steps) continue;
+    for (const [dq, dr] of DIRS) {
+      const nq = cur.q + dq, nr = cur.r + dr, k = key(nq, nr);
+      if (seen[k] !== undefined) continue;
+      // goal hex: only the carrier, only the attacking goal
+      const isGoalR = nq === GOAL_R.q && nr === GOAL_R.r, isGoalL = nq === GOAL_L.q && nr === GOAL_L.r;
+      if (isGoalR || isGoalL) {
+        const mine = (isGoalR && p.team === 'B') || (isGoalL && p.team === 'R');
+        if (mine && S.ball === p.id) { seen[k] = cur.d + 1; reach[k] = { dist: cur.d + 1 }; }
+        continue;
+      }
+      if (!inBoard(nq, nr)) continue;
+      const occ = at(nq, nr);
+      if (occ && occ.team === p.team) continue;               // blocked by teammate
+      seen[k] = cur.d + 1;
+      reach[k] = { dist: cur.d + 1 };
+      if (!occ) q0.push({ q: nq, r: nr, d: cur.d + 1 });      // opponent hex = terminal (capture)
+    }
+  }
+}
+function computePasses() {
+  passTargets = {};
+  const c = carrier();
+  if (S.phase !== 'move' || S.ball === undefined) return;
+  for (const [dq, dr] of DIRS) {
+    let q = c.q, r = c.r;
+    for (let d = 1; d <= S.steps; d++) {
+      q += dq; r += dr;
+      if (!inBoard(q, r)) break;
+      const occ = at(q, r);
+      if (occ) {
+        if (occ.team === c.team) passTargets[occ.id] = d;    // teammate receiver
+        break;                                                // anyone blocks beyond
+      }
+    }
+  }
+}
+function freeNear(q, r) {
+  if (!at(q, r)) return { q, r };
+  const seen = { [key(q, r)]: 1 }, qq = [{ q, r, d: 0 }];
+  while (qq.length) {
+    const cur = qq.shift();
+    for (const [dq, dr] of DIRS) {
+      const nq = cur.q + dq, nr = cur.r + dr, k = key(nq, nr);
+      if (seen[k] || !inBoard(nq, nr)) continue;
+      seen[k] = 1;
+      if (!at(nq, nr)) return { q: nq, r: nr };
+      qq.push({ q: nq, r: nr, d: cur.d + 1 });
+    }
+  }
+  return { q, r };
+}
+function doMove(p, nq, nr) {
+  const dist = reach[key(nq, nr)].dist;
+  const isGoal = (nq === GOAL_R.q && nr === GOAL_R.r) || (nq === GOAL_L.q && nr === GOAL_L.r);
+  S.steps -= dist;
+  if (isGoal) { onGoal(p.team); return; }
+  const victim = at(nq, nr);
+  if (victim && victim.team !== p.team) {
+    const hadBall = S.ball === victim.id;
+    const home = freeNear(victim.sq, victim.sr);
+    victim.q = home.q; victim.r = home.r;
+    if (hadBall) { S.ball = p.id; S.lastMsg = (p.team === 'B' ? 'الأزرق' : 'الأحمر') + ' خطف الكرة!'; }
+    else S.lastMsg = 'إسقاط! لاعب ' + (victim.team === 'B' ? 'الأزرق' : 'الأحمر') + ' رجع إلى موضعه';
+  }
+  p.q = nq; p.r = nr;
+  afterAction();
+}
+function doPass(pid) {
+  const cost = passTargets[pid];
+  if (!cost) return;
+  S.steps -= cost;
+  S.ball = pid;
+  S.lastMsg = 'تمريرة ناجحة';
+  passMode = false; selected = pid;
+  afterAction();
+}
+function onGoal(team) {
+  if (team === 'B') S.scoreB++; else S.scoreR++;
+  S.lastMsg = '⚽ هدـــف لـ' + (team === 'B' ? 'الأزرق' : 'الأحمر') + '!';
+  if ((team === 'B' ? S.scoreB : S.scoreR) >= GOALS_TO_WIN || S.golden) {
+    S.winner = team; S.phase = 'over';
+    S.lastMsg += ' — انتهت المباراة، فاز ' + (team === 'B' ? 'الأزرق 🏆' : 'الأحمر 🏆');
+  } else {
+    const conceder = team === 'B' ? 'R' : 'B';
+    const keep = { scoreB: S.scoreB, scoreR: S.scoreR, turns: S.turns, golden: S.golden };
+    const fresh = newState(conceder);
+    fresh.scoreB = keep.scoreB; fresh.scoreR = keep.scoreR; fresh.turns = keep.turns; fresh.golden = keep.golden;
+    fresh.lastMsg = S.lastMsg + ' — انطلاقة جديدة للفريق الذي استقبل الهدف';
+    S = fresh;
+  }
+  selected = null; passMode = false; reach = {}; passTargets = {};
+  render(); sync();
+}
+function afterAction() {
+  reach = {}; passTargets = {};
+  if (selected && P(selected) && P(selected).team === S.turn) {
+    computeReach(P(selected));
+    if (passMode) computePasses();
+  }
+  render(); sync();
+  maybeAI();
+}
+function endTurn() {
+  if (S.winner) return;
+  selected = null; passMode = false; reach = {}; passTargets = {};
+  S.turn = S.turn === 'B' ? 'R' : 'B';
+  S.turns++;
+  S.phase = 'roll'; S.steps = 0; S.die = 0;
+  if (S.turns > MAX_TURNS && !S.golden) {
+    if (S.scoreB !== S.scoreR) {
+      S.winner = S.scoreB > S.scoreR ? 'B' : 'R'; S.phase = 'over';
+      S.lastMsg = 'انتهت الأدوار — فاز ' + (S.winner === 'B' ? 'الأزرق 🏆' : 'الأحمر 🏆');
+      render(); sync(); return;
+    }
+    S.golden = true;
+    S.lastMsg = 'تعادل بعد ٤٠ دورًا — الهدف الذهبي يحسم!';
+  } else {
+    S.lastMsg = 'دور ' + (S.turn === 'B' ? 'الأزرق' : 'الأحمر') + ' — ارمِ النرد';
+  }
+  render(); sync();
+  maybeAI();
+}
+function rollDie() {
+  if (S.phase !== 'roll' || S.winner) return;
+  const die = document.getElementById('dieBox');
+  die.classList.add('rolling');
+  let n = 0;
+  const iv = setInterval(() => { drawDie(1 + Math.floor(Math.random() * 6)); if (++n > 7) { clearInterval(iv); die.classList.remove('rolling'); const v = 1 + Math.floor(Math.random() * 6); drawDie(v); S.die = v; S.steps = v; S.phase = 'move'; S.lastMsg = 'النرد: ' + v + ' خطوة — حرّك لاعبيك'; render(); sync(); maybeAI(); } }, 70);
+}
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+function drawDie(v) {
+  const cells = document.getElementById('dieBox').children;
+  for (let i = 0; i < 9; i++) cells[i].style.visibility = PIPS[v] && PIPS[v].includes(i) ? 'visible' : 'hidden';
+}
+function onPawnTap(pid) {
+  if (!canAct()) return;
+  const p = P(pid);
+  if (passMode && passTargets[pid]) { doPass(pid); return; }
+  if (p.team !== S.turn) {
+    // tapping an opponent hex-equivalent: if selected player can capture him
+    if (selected && reach[key(p.q, p.r)]) doMove(P(selected), p.q, p.r);
+    return;
+  }
+  if (S.phase !== 'move') return;
+  selected = pid; passMode = false;
+  computeReach(p); render();
+}
+function onHexTap(q, r) {
+  if (!canAct() || !selected) return;
+  if (reach[key(q, r)]) doMove(P(selected), q, r);
+}
+function canAct() {
+  if (!S || S.winner) return false;
+  if (mode === 'online') return online.connected && S.turn === myTeam;
+  if (mode === 'ai') return S.turn === 'B';
+  return true;
+}
+function updatePanel() {
+  document.getElementById('scoreB').textContent = S.scoreB;
+  document.getElementById('scoreR').textContent = S.scoreR;
+  const ti = document.getElementById('turnInfo');
+  if (S.winner) ti.textContent = '🏁 انتهت المباراة';
+  else ti.textContent = (S.turn === 'B' ? '🔵 دور الأزرق' : '🔴 دور الأحمر') + ' • الدور ' + Math.min(S.turns, MAX_TURNS) + (S.golden ? ' • ⚡ الهدف الذهبي' : '');
+  document.getElementById('msgLine').textContent = S.lastMsg || '';
+  document.getElementById('stepsTxt').textContent = S.phase === 'move' ? 'الخطوات المتبقية: ' + S.steps : (S.phase === 'roll' ? 'بانتظار رمي النرد' : '');
+  drawDie(S.die || 1);
+  const mine = canAct();
+  document.getElementById('btnRoll').disabled = !(mine && S.phase === 'roll');
+  document.getElementById('btnEnd').disabled = !(mine && S.phase === 'move');
+  const bp = document.getElementById('btnPass');
+  bp.disabled = !(mine && S.phase === 'move' && S.steps > 0);
+  bp.textContent = passMode ? '✖️ إلغاء التمرير' : '↗️ تمرير';
+}
+
+/* ======== ذكاء الكمبيوتر (يلعب بالأحمر) ======== */
+let aiRunning = false, gameId = 0;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function hexDist(a, b) { // axial distance on empty board
+  const dq = a.q - b.q, dr = a.r - b.r;
+  return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2;
+}
+function maybeAI() {
+  if (mode !== 'ai' || !S || S.winner || S.turn !== 'R' || aiRunning) return;
+  aiTurn(gameId);
+}
+async function aiTurn(gid) {
+  aiRunning = true;
+  try {
+    await wait(650);
+    if (gid !== gameId || mode !== 'ai' || !S || S.turn !== 'R') return;
+    if (S.phase === 'roll') { rollDie(); await wait(950); }
+    let guard = 0;
+    while (gid === gameId && mode === 'ai' && S && S.turn === 'R' && !S.winner && S.phase === 'move' && guard++ < 10) {
+      if (!aiStep()) break;
+      await wait(520);
+    }
+    if (gid === gameId && mode === 'ai' && S && S.turn === 'R' && !S.winner && S.phase === 'move') endTurn();
+  } finally { aiRunning = false; }
+}
+function aiStep() {
+  const goalE = { q: 0, r: MID };                 // Red attacks left goal entrance
+  const mine = S.players.filter(p => p.team === 'R');
+  const car = carrier();
+  if (car.team === 'R') {
+    selected = car.id; computeReach(car);
+    if (reach[key(GOAL_L.q, GOAL_L.r)]) { doMove(car, GOAL_L.q, GOAL_L.r); return true; }
+    let best = null, bestD = hexDist(car, goalE);
+    for (const k in reach) { const [q, r] = k.split(',').map(Number); const d = hexDist({ q, r }, goalE); if (d < bestD) { bestD = d; best = { q, r }; } }
+    if (best) { doMove(car, best.q, best.r); return true; }
+    passMode = true; computePasses();
+    let bp = null, bd = hexDist(car, goalE);
+    for (const pid in passTargets) { const t = P(pid); const d = hexDist(t, goalE); if (d < bd) { bd = d; bp = pid; } }
+    if (bp) { doPass(bp); return true; }
+    passMode = false;
+    // move another player toward the goal side
+    for (const p of mine) { if (p.id === car.id) continue; selected = p.id; computeReach(p); for (const k in reach) { const [q, r] = k.split(',').map(Number); if (hexDist({ q, r }, goalE) < hexDist(p, goalE)) { doMove(p, q, r); return true; } } }
+    return false;
+  }
+  // الدفاع: أقرب لاعب يطارد حامل الكرة
+  const sorted = [...mine].sort((a, b) => hexDist(a, car) - hexDist(b, car));
+  for (const p of sorted) {
+    selected = p.id; computeReach(p);
+    if (reach[key(car.q, car.r)]) { doMove(p, car.q, car.r); return true; }
+  }
+  for (const p of sorted) {
+    selected = p.id; computeReach(p);
+    let best = null, bestD = hexDist(p, car);
+    for (const k in reach) { const [q, r] = k.split(',').map(Number); const d = hexDist({ q, r }, car); if (d < bestD) { bestD = d; best = { q, r }; } }
+    if (best) { doMove(p, best.q, best.r); return true; }
+  }
+  return false;
+}
+
+/* ======== الأونلاين (MQTT مثل الشايب بالركن) ======== */
+const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+const PREFIX = 'hexfoot/v1/rooms/';
+const uid = Math.random().toString(36).slice(2, 10);
+const topicState = c => PREFIX + c + '/state';
+const topicJoin = c => PREFIX + c + '/join';
+function connectMqtt(code, isHost) {
+  let idx = 0;
+  const tryConnect = () => {
+    const c = mqtt.connect(BROKERS[idx], { clientId: 'hexfoot-' + uid + '-' + Math.random().toString(36).slice(2, 6), clean: true, connectTimeout: 12000, reconnectPeriod: 3000 });
+    online.mq = c;
+    c.on('connect', () => {
+      online.connected = true;
+      c.subscribe([topicState(code), topicJoin(code)], { qos: 1 });
+      if (isHost) setWait('بانتظار انضمام الخصم…');
+      else { setWait('تم الاتصال — بانتظار بدء المضيف…'); joinPing(code); }
+    });
+    c.on('message', (topic, payload) => {
+      let m; try { m = JSON.parse(payload.toString()); } catch { return; }
+      if (topic === topicJoin(code) && isHost && m.uid !== uid) {
+        if (!online.guestIn) {
+          online.guestIn = true;
+          S = newState('B'); online.seq = 1;
+          showGame(); setWait('انضم الخصم! بدأت المباراة 🎉');
+          publishState();
+        } else publishState();
+      }
+      if (topic === topicState(code)) {
+        if (m.from === uid) return;
+        if (m.seq >= online.seq) { online.seq = m.seq; S = m.S; selected = null; passMode = false; reach = {}; passTargets = {}; showGame(); render(); }
+      }
+    });
+    c.on('error', () => { if (idx < BROKERS.length - 1) { idx++; try { c.end(true); } catch {} tryConnect(); } });
+  };
+  tryConnect();
+}
+function joinPing(code) {
+  let n = 0;
+  const iv = setInterval(() => {
+    if (!online.mq || S) { clearInterval(iv); return; }
+    online.mq.publish(topicJoin(code), JSON.stringify({ uid }), { qos: 1 });
+    if (++n > 12) clearInterval(iv);
+  }, 2500);
+  online.mq.publish(topicJoin(code), JSON.stringify({ uid }), { qos: 1 });
+}
+function publishState() {
+  if (!online.mq || !online.code) return;
+  online.mq.publish(topicState(online.code), JSON.stringify({ seq: online.seq, from: uid, S }), { qos: 1, retain: true });
+}
+function sync() {
+  if (mode !== 'online' || !online.connected) return;
+  online.seq++;
+  publishState();
+}
+function setWait(t) { const w = document.getElementById('waitMsg'); if (w) w.textContent = t; }
+
+/* ======== الواجهة ======== */
+const $ = id => document.getElementById(id);
+function showGame() {
+  $('menuCard').classList.add('hidden');
+  $('scoreCard').classList.remove('hidden');
+  $('boardWrap').classList.remove('hidden');
+  $('ctrlCard').classList.remove('hidden');
+}
+let lastStarter = 'B';
+function startGame(m) {
+  mode = m; gameId++;
+  S = newState(lastStarter);
+  selected = null; passMode = false; reach = {}; passTargets = {};
+  showGame(); render(); maybeAI();
+}
+$('btnAI').onclick = () => startGame('ai');
+$('btnLocal').onclick = () => startGame('local');
+$('btnOnline').onclick = () => $('onlineBox').classList.toggle('hidden');
+$('btnCreate').onclick = () => {
+  const code = Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
+  online = { mq: null, code, isHost: true, connected: false, seq: 0, guestIn: false };
+  myTeam = 'B'; mode = 'online';
+  $('roomInfo').classList.remove('hidden');
+  $('roomCodeTxt').textContent = code;
+  const link = location.origin + location.pathname + '?room=' + code;
+  $('inviteLink').textContent = link; $('inviteLink').href = link;
+  setWait('جارٍ الاتصال…');
+  connectMqtt(code, true);
+};
+$('btnJoin').onclick = () => {
+  const code = ($('joinCode').value || '').trim().toUpperCase();
+  if (code.length !== 4) { alert('أدخل رمز الغرفة (٤ أحرف)'); return; }
+  online = { mq: null, code, isHost: false, connected: false, seq: 0, guestIn: true };
+  myTeam = 'R'; mode = 'online'; S = null;
+  $('roomInfo').classList.remove('hidden');
+  $('roomCodeTxt').textContent = code;
+  const link = location.origin + location.pathname + '?room=' + code;
+  $('inviteLink').textContent = link; $('inviteLink').href = link;
+  setWait('جارٍ الاتصال بالغرفة…');
+  connectMqtt(code, false);
+};
+$('btnWa').onclick = () => {
+  const link = $('inviteLink').textContent;
+  location.href = 'https://wa.me/?text=' + encodeURIComponent('تعال العب معي كرة السداسيات ⚽\n' + link);
+};
+$('btnCopy').onclick = async () => { try { await navigator.clipboard.writeText($('inviteLink').textContent); $('btnCopy').textContent = 'تم النسخ ✓'; setTimeout(() => $('btnCopy').textContent = 'نسخ الرابط', 1500); } catch {} };
+$('btnRoll').onclick = () => { if (canAct()) rollDie(); };
+$('btnEnd').onclick = () => { if (canAct() && S.phase === 'move') endTurn(); };
+$('btnPass').onclick = () => {
+  if (!canAct() || S.phase !== 'move') return;
+  passMode = !passMode;
+  if (passMode) { selected = S.ball; computePasses(); if (!Object.keys(passTargets).length) { S.lastMsg = 'لا زميل في خط مستقيم الآن'; passMode = false; } }
+  render();
+};
+$('btnNew').onclick = () => {
+  lastStarter = lastStarter === 'B' ? 'R' : 'B';
+  gameId++;
+  S = newState(lastStarter); selected = null; passMode = false; reach = {}; passTargets = {};
+  showGame(); render(); sync(); maybeAI();
+};
+$('btnMenu').onclick = () => location.href = location.origin + location.pathname;
+// invite link auto-fill
+const roomParam = new URLSearchParams(location.search).get('room');
+if (roomParam) {
+  $('onlineBox').classList.remove('hidden');
+  $('joinCode').value = roomParam.toUpperCase();
+  window.scrollTo(0, document.body.scrollHeight);
+}
+drawDie(6);
+</script>
+</body>
+</html>
