@@ -158,7 +158,7 @@
 <script>
 'use strict';
 /* ======== كرة السداسيات 3D — القواعد المتفق عليها ٢٠٢٦-١٢-٣١ ======== */
-const COLS = 14, ROWS = 9, MID = 4;
+const COLS = 30, ROWS = 19, MID = 9;
 const GOAL_L = { q: -1, r: MID }, GOAL_R = { q: COLS, r: MID };
 const DIRS = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
 const key = (q, r) => q + ',' + r;
@@ -167,8 +167,8 @@ const GOALS_TO_WIN = 3, MAX_TURNS = 40;
 const ZONES = ['TL', 'TR', 'BL', 'BR', 'C'];
 
 const STARTS = {
-  B: [ [1,4],[3,2],[3,6],[5,4] ],
-  R: [ [12,4],[10,2],[10,6],[8,4] ]
+  B: [ [2,9],[6,5],[6,13],[10,9] ],
+  R: [ [27,9],[23,5],[23,13],[19,9] ]
 };
 const KICKOFF = { B: 3, R: 3 };
 
@@ -472,8 +472,9 @@ function updatePanel() {
 }
 
 /* ======== العرض ثلاثي الأبعاد (Three.js) ======== */
-const HS3 = 1.55, W3 = Math.sqrt(3) * HS3;
-const MIDX = W3 * 8.5, MIDZ = 6 * HS3;
+const HS3 = 0.72, W3 = Math.sqrt(3) * HS3;
+const MIDX = W3 * ((COLS - 1) / 2 + (ROWS - 1) / 4), MIDZ = 1.5 * HS3 * (ROWS - 1) / 2;
+const PS = HS3 / 1.55, SURF = 0.09;
 const wx = (q, r) => W3 * (q + r / 2) - MIDX;
 const wz = (q, r) => 1.5 * HS3 * r - MIDZ;
 let R3 = null;   // {renderer, scene, camera, tiles:{}, pawns:{}, ball, selRing, carRing, passRings:[], goals:{}}
@@ -496,7 +497,7 @@ function init3D() {
     container.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0a2e16);
-    scene.fog = new THREE.Fog(0x0a2e16, 70, 140);
+    scene.fog = new THREE.Fog(0x0a2e16, 95, 190);
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
     scene.add(new THREE.HemisphereLight(0xd6f5ff, 0x1d4d26, 0.75));
     const sun = new THREE.DirectionalLight(0xffffff, 0.95);
@@ -507,7 +508,7 @@ function init3D() {
     const fill = new THREE.DirectionalLight(0xbfe3ff, 0.3); fill.position.set(-20, 18, -16); scene.add(fill);
 
     // أرضية الملعب وقاعدته
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(W3 * 18.6, 1.1, HS3 * 15.6),
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(W3 * 41, 1.1, HS3 * 31),
       new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: .9 }));
     slab.position.y = -0.62; slab.receiveShadow = true; scene.add(slab);
     const grassTex = canvasTex(1024, 512, (g, w, h) => {
@@ -519,7 +520,7 @@ function init3D() {
       g.strokeRect(26, h / 2 - 105, 130, 210); g.strokeRect(w - 156, h / 2 - 105, 130, 210);
       g.strokeRect(26, h / 2 - 52, 56, 104); g.strokeRect(w - 82, h / 2 - 52, 56, 104);
     });
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(W3 * 18.6, HS3 * 15.6),
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(W3 * 41, HS3 * 31),
       new THREE.MeshStandardMaterial({ map: grassTex, roughness: .95 }));
     grass.rotation.x = -Math.PI / 2; grass.position.y = -0.06; grass.receiveShadow = true; scene.add(grass);
 
@@ -532,7 +533,7 @@ function init3D() {
     crowdTex.wrapS = crowdTex.wrapT = THREE.RepeatWrapping; crowdTex.repeat.set(6, 1);
     const crowdMat = new THREE.MeshBasicMaterial({ map: crowdTex });
     const mkStand = (x, z, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(64, 11), crowdMat); m.position.set(x, 6.5, z); m.rotation.y = ry; m.rotation.x = ry === 0 || Math.abs(ry) === Math.PI ? -0.32 : 0; if (Math.abs(ry) === Math.PI / 2 || Math.abs(ry) === -Math.PI / 2) m.rotation.z = 0; scene.add(m); };
-    mkStand(0, -17.5, 0); mkStand(0, 17.5, Math.PI);
+    mkStand(0, -(HS3 * 15.5 + 2.4), 0); mkStand(0, HS3 * 15.5 + 2.4, Math.PI);
     const adTex = canvasTex(1024, 64, (g, w, h) => {
       g.fillStyle = '#0b3559'; g.fillRect(0, 0, w, h);
       g.fillStyle = '#ffe066'; g.font = 'bold 34px Arial'; g.textAlign = 'center';
@@ -540,7 +541,7 @@ function init3D() {
     });
     const adMat = new THREE.MeshBasicMaterial({ map: adTex });
     const mkAd = (x, z, ry) => { const m = new THREE.Mesh(new THREE.BoxGeometry(30, 1.6, 0.3), adMat); m.position.set(x, 0.8, z); m.rotation.y = ry; scene.add(m); };
-    mkAd(-16, -13.4, 0); mkAd(16, -13.4, 0); mkAd(-16, 13.4, Math.PI); mkAd(16, 13.4, Math.PI);
+    mkAd(-16, -(HS3 * 15.5 - 0.3), 0); mkAd(16, -(HS3 * 15.5 - 0.3), 0); mkAd(-16, HS3 * 15.5 - 0.3, Math.PI); mkAd(16, HS3 * 15.5 - 0.3, Math.PI);
 
     // بلاطات السداسيات
     const hexShape = new THREE.Shape();
@@ -550,13 +551,13 @@ function init3D() {
       if (i === 0) hexShape.moveTo(px, py); else hexShape.lineTo(px, py);
     }
     hexShape.closePath();
-    const hexGeo = new THREE.ExtrudeGeometry(hexShape, { depth: 0.2, bevelEnabled: false });
+    const hexGeo = new THREE.ExtrudeGeometry(hexShape, { depth: SURF, bevelEnabled: false });
     hexGeo.rotateX(-Math.PI / 2);
     const tiles = {};
     for (let r = 0; r < ROWS; r++) for (let q = 0; q < COLS; q++) {
       const mat = new THREE.MeshStandardMaterial({ color: (q + r) % 2 ? 0x37b24d : 0x2f9e44, roughness: .85 });
       const m = new THREE.Mesh(hexGeo, mat);
-      m.position.set(wx(q, r), 0.2, wz(q, r));
+      m.position.set(wx(q, r), 0, wz(q, r));
       m.receiveShadow = true;
       m.userData.hex = { q, r };
       scene.add(m); tiles[key(q, r)] = m;
@@ -569,18 +570,19 @@ function init3D() {
       const grp = new THREE.Group(); grp.position.set(gx, 0, gz);
       const postMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .4 });
       const dir = side === 'L' ? -1 : 1;
-      for (const dz of [-1.9, 1.9]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.6, 10), postMat);
-        post.position.set(0, 1.3, dz); post.castShadow = true; grp.add(post);
+      for (const dz of [-3.4, 3.4]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 3.4, 10), postMat);
+        post.position.set(0, 1.7, dz); post.castShadow = true; grp.add(post);
       }
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.9, 10), postMat);
-      bar.rotation.x = Math.PI / 2; bar.position.set(0, 2.6, 0); grp.add(bar);
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 6.9, 10), postMat);
+      bar.rotation.x = Math.PI / 2; bar.position.set(0, 3.4, 0); grp.add(bar);
       const netMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, wireframe: true });
-      const net = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.6, 3.9), netMat);
-      net.position.set(dir * 0.8, 1.3, 0); grp.add(net);
-      const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.55),
+      const net = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.4, 6.9), netMat);
+      net.position.set(dir * 1.35, 1.7, 0); grp.add(net);
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 3.35),
         new THREE.MeshBasicMaterial({ color: 0xffd43b, transparent: true, opacity: 0, side: THREE.DoubleSide }));
-      glow.rotation.y = Math.PI / 2; glow.position.set(0, 1.28, 0); grp.add(glow);
+      glow.rotation.y = Math.PI / 2; glow.position.set(0, 1.7, 0); grp.add(glow);
+      grp.scale.setScalar(PS);
       scene.add(grp);
       goals[side] = { grp, glow };
     }
@@ -597,7 +599,7 @@ function init3D() {
       RG: new THREE.MeshStandardMaterial({ color: 0x212529, roughness: .3, metalness: .15 })
     };
     const pawns = {};
-    const hitGeo = new THREE.CylinderGeometry(0.95, 0.95, 1.7, 8);
+    const hitGeo = new THREE.CylinderGeometry(1.15, 1.15, 2.4, 8);
     const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
     for (const t of ['B', 'R']) STARTS[t].forEach((pos, i) => {
       const id = t + i, gk = i === 0;
@@ -605,8 +607,9 @@ function init3D() {
       const mat = kits[gk ? t + 'G' : t];
       const body = new THREE.Mesh(pawnGeo, mat); body.castShadow = true; grp.add(body);
       const head = new THREE.Mesh(headGeo, mat); head.position.y = 1.13; head.castShadow = true; grp.add(head);
-      const hit = new THREE.Mesh(hitGeo, hitMat); hit.position.y = 0.8; hit.userData.pid = id; grp.add(hit);
-      grp.position.set(wx(pos[0], pos[1]), 0.2, wz(pos[0], pos[1]));
+      const hit = new THREE.Mesh(hitGeo, hitMat); hit.position.y = 1.1; hit.userData.pid = id; grp.add(hit);
+      grp.scale.setScalar(PS);
+      grp.position.set(wx(pos[0], pos[1]), SURF, wz(pos[0], pos[1]));
       grp.userData = { pid: id, target: grp.position.clone(), hit };
       scene.add(grp);
       pawns[id] = grp;
@@ -616,15 +619,15 @@ function init3D() {
       g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#212529';
       for (const [x, y] of [[16, 16], [48, 40], [80, 12], [112, 38], [32, 56], [96, 58], [64, 26]]) { g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2); g.fill(); }
     });
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 16),
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 16),
       new THREE.MeshStandardMaterial({ map: ballTex, roughness: .5 }));
-    ball.castShadow = true; ball.userData.target = new THREE.Vector3(0, 0.5, 0);
+    ball.castShadow = true; ball.userData.target = new THREE.Vector3(0, 0.3, 0);
     scene.add(ball);
     // حلقات التمييز
-    const selRing = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.92, 32),
+    const selRing = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.44, 32),
       new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: .95, side: THREE.DoubleSide }));
     selRing.rotation.x = -Math.PI / 2; selRing.visible = false; scene.add(selRing);
-    const carRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 32),
+    const carRing = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.3, 32),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .8, side: THREE.DoubleSide }));
     carRing.rotation.x = -Math.PI / 2; scene.add(carRing);
 
@@ -645,10 +648,10 @@ function fitCamera(snap) {
   const f = portrait ? 1.12 : (R3.camera.aspect < 1.4 ? 1.18 : 1);
   let base;
   if (viewMode === '3d') {
-    base = portrait ? { pos: new THREE.Vector3(30 * f, 23 * f, 0), look: new THREE.Vector3(0, 0, 0), up: [0, 1, 0] }
+    base = portrait ? { pos: new THREE.Vector3(54 * f, 41 * f, 0), look: new THREE.Vector3(0, 0, 0), up: [0, 1, 0] }
                     : { pos: new THREE.Vector3(0, 25 * f, 26 * f), look: new THREE.Vector3(0, 0, -1.5), up: [0, 1, 0] };
   } else {
-    base = portrait ? { pos: new THREE.Vector3(0.02, 50, 0), look: new THREE.Vector3(0, 0, 0), up: [1, 0, 0] }
+    base = portrait ? { pos: new THREE.Vector3(0.02, 66, 0), look: new THREE.Vector3(0, 0, 0), up: [1, 0, 0] }
                     : { pos: new THREE.Vector3(0, 47, 0.02), look: new THREE.Vector3(0, 0, 0), up: [0, 1, 0] };
   }
   R3.camera.up.set(base.up[0], base.up[1], base.up[2]);
@@ -682,10 +685,10 @@ function render() {
   // القطع: الأهداف الحركية ومسارات مربع-بمربع
   for (const p of S.players) {
     const g = R3.pawns[p.id]; if (!g) continue;
-    g.userData.target.set(wx(p.q, p.r), 0.2, wz(p.q, p.r));
+    g.userData.target.set(wx(p.q, p.r), SURF, wz(p.q, p.r));
     g.userData.downTarget = p.down ? -Math.PI / 2 * 0.92 : 0;
     if (lastPaths[p.id]) {
-      g.userData.waypoints = lastPaths[p.id].map(h => new THREE.Vector3(wx(h.q, h.r), 0.2, wz(h.q, h.r)));
+      g.userData.waypoints = lastPaths[p.id].map(h => new THREE.Vector3(wx(h.q, h.r), SURF, wz(h.q, h.r)));
       delete lastPaths[p.id];
     } else if (!g.userData.waypoints || !g.userData.waypoints.length) {
       if (g.position.distanceTo(g.userData.target) > 7) g.position.copy(g.userData.target);  // إعادة تشكيل: انتقال فوري
@@ -695,30 +698,30 @@ function render() {
   const c = carrier();
   if (c) {
     const g = R3.pawns[c.id];
-    const fwd = c.team === 'B' ? 0.66 : -0.66;
-    R3.ball.userData.target.set(g.userData.target.x + fwd, 0.5, g.userData.target.z + 0.18);
+    const fwd = c.team === 'B' ? 0.31 : -0.31;
+    R3.ball.userData.target.set(g.userData.target.x + fwd, 0.3, g.userData.target.z + 0.09);
     R3.ball.userData.withPlayer = true;
   } else {
-    R3.ball.userData.target.set(wx(S.ball.q, S.ball.r), 0.5, wz(S.ball.q, S.ball.r));
+    R3.ball.userData.target.set(wx(S.ball.q, S.ball.r), 0.3, wz(S.ball.q, S.ball.r));
     R3.ball.userData.withPlayer = false;
   }
   // حلقة الاختيار وحلقة حامل الكرة
   if (selected && R3.pawns[selected]) {
     const t = R3.pawns[selected].userData.target;
-    R3.selRing.position.set(t.x, 0.26, t.z); R3.selRing.visible = true;
+    R3.selRing.position.set(t.x, 0.12, t.z); R3.selRing.visible = true;
   } else R3.selRing.visible = false;
   if (c && R3.pawns[c.id]) {
     const t = R3.pawns[c.id].userData.target;
-    R3.carRing.position.set(t.x, 0.26, t.z); R3.carRing.visible = true;
+    R3.carRing.position.set(t.x, 0.12, t.z); R3.carRing.visible = true;
   } else R3.carRing.visible = false;
   // حلقات مستلمي التمرير
   for (const r of R3.passRings) R3.scene.remove(r);
   R3.passRings = [];
   if (passMode) for (const pid in passTargets) {
     const t = R3.pawns[pid].userData.target;
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 32),
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.34, 32),
       new THREE.MeshBasicMaterial({ color: 0x66d9e8, transparent: true, opacity: .9, side: THREE.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(t.x, 1.95, t.z);
+    ring.rotation.x = -Math.PI / 2; ring.position.set(t.x, 0.95, t.z);
     R3.scene.add(ring); R3.passRings.push(ring);
   }
 }
@@ -739,10 +742,10 @@ function animate3D() {
       // حركة واضحة مربعًا مربعًا بسرعة متوسطة
       const tgt = wp[0];
       const dx = tgt.x - g.position.x, dz = tgt.z - g.position.z;
-      const d = Math.hypot(dx, dz), step = 0.13;
+      const d = Math.hypot(dx, dz), step = 0.055;
       if (d <= step) { g.position.x = tgt.x; g.position.z = tgt.z; wp.shift(); }
       else { g.position.x += dx / d * step; g.position.z += dz / d * step; }
-      g.position.y = 0.2 + Math.abs(Math.sin(t * 9)) * 0.06;
+      g.position.y = SURF + Math.abs(Math.sin(t * 9)) * 0.03;
     } else {
       g.position.lerp(g.userData.target, 0.16);
     }
@@ -753,7 +756,7 @@ function animate3D() {
   const cNow = S ? carrier() : null;
   if (cNow && R3.pawns[cNow.id]) {
     const gp = R3.pawns[cNow.id].position;
-    b.userData.target.set(gp.x + (cNow.team === 'B' ? 0.66 : -0.66), 0.5, gp.z + 0.18);
+    b.userData.target.set(gp.x + (cNow.team === 'B' ? 0.31 : -0.31), 0.3, gp.z + 0.09);
     b.userData.withPlayer = true;
   }
   b.position.lerp(b.userData.target, 0.22);
