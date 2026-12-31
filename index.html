@@ -161,7 +161,7 @@ const GOAL_L = { q: -1, r: MID }, GOAL_R = { q: COLS, r: MID };
 const DIRS = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
 const key = (q, r) => q + ',' + r;
 const inBoard = (q, r) => q >= 0 && q < COLS && r >= 0 && r < ROWS;
-const GOALS_TO_WIN = 3, MAX_TURNS = 40;
+const GOALS_TO_WIN = 3, MAX_TURNS = 100;
 const ZONES = ['TL', 'TR', 'BL', 'BR', 'C'];
 
 const STARTS = {
