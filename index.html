@@ -786,7 +786,7 @@ function animate3D() {
   const cNow = S ? carrier() : null;
   if (cNow && R3.pawns[cNow.id]) {
     const gp = R3.pawns[cNow.id].position;
-    b.userData.target.set(gp.x, g.position.y + HEAD_OFF, gp.z);
+    b.userData.target.set(gp.x, gp.y + HEAD_OFF, gp.z);
     b.userData.withPlayer = true;
   }
   b.position.lerp(b.userData.target, 0.22);
