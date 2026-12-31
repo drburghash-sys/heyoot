@@ -476,7 +476,7 @@ function updatePanel() {
 /* ======== العرض ثلاثي الأبعاد (Three.js) ======== */
 const HS3 = 0.72, W3 = Math.sqrt(3) * HS3;
 const MIDX = W3 * ((COLS - 1) / 2 + (ROWS - 1) / 4), MIDZ = 1.5 * HS3 * (ROWS - 1) / 2;
-const PS = HS3 / 1.55, SURF = 0.09;
+const PS = HS3 / 1.55, SURF = 0.09, HEAD_OFF = 0.83;
 const wx = (q, r) => W3 * (q + r / 2) - MIDX;
 const wz = (q, r) => 1.5 * HS3 * r - MIDZ;
 let R3 = null;   // {renderer, scene, camera, tiles:{}, pawns:{}, ball, selRing, carRing, passRings:[], goals:{}}
@@ -609,6 +609,15 @@ function init3D() {
       const mat = kits[gk ? t + 'G' : t];
       const body = new THREE.Mesh(pawnGeo, mat); body.castShadow = true; grp.add(body);
       const head = new THREE.Mesh(headGeo, mat); head.position.y = 1.13; head.castShadow = true; grp.add(head);
+      const eyeW = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .4 });
+      const eyeB = new THREE.MeshBasicMaterial({ color: 0x212529 });
+      const faceDir = t === 'B' ? 1 : -1;
+      for (const zs of [0.45, -0.45]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.082, 10, 8), eyeW);
+        eye.position.set(faceDir * 0.85 * 0.19, 1.13 + 0.22 * 0.19, zs * 0.19); grp.add(eye);
+        const pup = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), eyeB);
+        pup.position.set(faceDir * 0.85 * 0.26, 1.13 + 0.22 * 0.26, zs * 0.26); grp.add(pup);
+      }
       const hit = new THREE.Mesh(hitGeo, hitMat); hit.position.y = 1.1; hit.userData.pid = id; grp.add(hit);
       grp.scale.setScalar(PS);
       grp.position.set(wx(pos[0], pos[1]), SURF, wz(pos[0], pos[1]));
@@ -648,21 +657,20 @@ function fitCamera(snap) {
   R3.renderer.setSize(w, h);
   R3.camera.aspect = w / h; R3.camera.updateProjectionMatrix();
   const portrait = R3.camera.aspect < 1;
-  const f = portrait ? 1.12 : (R3.camera.aspect < 1.4 ? 1.18 : 1);
-  followMode = portrait;
-  if (portrait) {
-    camGoal = null;
-    if (viewMode === '3d') { viewOffset = new THREE.Vector3(0, 25, 27); R3.camera.up.set(0, 1, 0); }
-    else { viewOffset = new THREE.Vector3(0.02, 37, 0); R3.camera.up.set(1, 0, 0); }
-    if (snap) { camLookCur.set(0, 0, 0); R3.camera.position.copy(viewOffset); R3.camera.lookAt(camLookCur); }
+  if (viewMode === 'full') {
+    followMode = false;
+    const f = portrait ? 1.12 : (R3.camera.aspect < 1.4 ? 1.18 : 1);
+    const base = portrait ? { pos: new THREE.Vector3(54 * f, 41 * f, 0), look: new THREE.Vector3(0, 0, 0), up: [0, 1, 0] }
+                          : { pos: new THREE.Vector3(0, 25 * f, 26 * f), look: new THREE.Vector3(0, 0, -1.5), up: [0, 1, 0] };
+    R3.camera.up.set(base.up[0], base.up[1], base.up[2]);
+    camGoal = base;
+    if (snap) { R3.camera.position.copy(base.pos); camLookCur.copy(base.look); R3.camera.lookAt(base.look); }
     return;
   }
-  let base;
-  if (viewMode === '3d') base = { pos: new THREE.Vector3(0, 25 * f, 26 * f), look: new THREE.Vector3(0, 0, -1.5), up: [0, 1, 0] };
-  else base = { pos: new THREE.Vector3(0, 47, 0.02), look: new THREE.Vector3(0, 0, 0), up: [0, 1, 0] };
-  R3.camera.up.set(base.up[0], base.up[1], base.up[2]);
-  camGoal = base;
-  if (snap) { R3.camera.position.copy(base.pos); R3.camera.lookAt(base.look); }
+  followMode = true; camGoal = null;
+  if (viewMode === '3d') { viewOffset = portrait ? new THREE.Vector3(0, 23, 24) : new THREE.Vector3(0, 17, 18); R3.camera.up.set(0, 1, 0); }
+  else { viewOffset = portrait ? new THREE.Vector3(0.02, 34, 0) : new THREE.Vector3(0, 30, 0.02); R3.camera.up.set(portrait ? 1 : 0, portrait ? 0 : 1, 0); }
+  if (snap) { camLookCur.set(0, 0, 0); R3.camera.position.copy(viewOffset); R3.camera.lookAt(camLookCur); }
 }
 const raycaster = typeof THREE !== 'undefined' ? new THREE.Raycaster() : null;
 function onTap3D(ev) {
@@ -713,8 +721,7 @@ function render() {
   const c = carrier();
   if (c) {
     const g = R3.pawns[c.id];
-    const fwd = c.team === 'B' ? 0.31 : -0.31;
-    R3.ball.userData.target.set(g.userData.target.x + fwd, 0.3, g.userData.target.z + 0.09);
+    R3.ball.userData.target.set(g.userData.target.x, SURF + HEAD_OFF, g.userData.target.z);
     R3.ball.userData.withPlayer = true;
   } else {
     R3.ball.userData.target.set(wx(S.ball.q, S.ball.r), 0.3, wz(S.ball.q, S.ball.r));
@@ -749,7 +756,7 @@ function animate3D() {
     // كاميرا قريبة تتبع الكرة/القطعة المختارة في الوضع العمودي
     let fx = R3.ball.position.x, fz = R3.ball.position.z;
     if (selected && R3.pawns[selected]) { fx = R3.pawns[selected].position.x; fz = R3.pawns[selected].position.z; }
-    fx = Math.max(-19, Math.min(19, fx)); fz = Math.max(-7.5, Math.min(7.5, fz));
+    fx = Math.max(-21, Math.min(21, fx)); fz = Math.max(-8.5, Math.min(8.5, fz));
     camLookCur.lerp(new THREE.Vector3(fx, 0, fz), 0.06);
     R3.camera.position.set(camLookCur.x + viewOffset.x, viewOffset.y, camLookCur.z + viewOffset.z);
     R3.camera.lookAt(camLookCur);
@@ -779,7 +786,7 @@ function animate3D() {
   const cNow = S ? carrier() : null;
   if (cNow && R3.pawns[cNow.id]) {
     const gp = R3.pawns[cNow.id].position;
-    b.userData.target.set(gp.x + (cNow.team === 'B' ? 0.31 : -0.31), 0.3, gp.z + 0.09);
+    b.userData.target.set(gp.x, g.position.y + HEAD_OFF, gp.z);
     b.userData.withPlayer = true;
   }
   b.position.lerp(b.userData.target, 0.22);
@@ -1038,8 +1045,8 @@ $('btnPass').onclick = () => {
 };
 $('btnShoot').onclick = () => { if (canAct()) startShoot(); };
 $('btnView').onclick = () => {
-  viewMode = viewMode === '3d' ? '2d' : '3d';
-  $('btnView').textContent = viewMode === '3d' ? '🔭 منظور 3D' : '🗺️ منظر علوي';
+  viewMode = viewMode === '3d' ? '2d' : (viewMode === '2d' ? 'full' : '3d');
+  $('btnView').textContent = viewMode === '3d' ? '🔭 منظور 3D' : (viewMode === '2d' ? '🗺️ منظر علوي' : '🏟️ الملعب كاملًا');
   fitCamera(false);
 };
 $('btnFS').onclick = () => {
