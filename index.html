@@ -40,9 +40,10 @@
   #gameUI { position: fixed; inset: 0; z-index: 10; background: #07270f; }
   #gl { position: absolute; inset: 0; }
   #gl canvas { display: block; }
-  .hudTop { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: min(680px, 96vw); background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.22); border-radius: 14px; padding: 7px 12px; backdrop-filter: blur(4px); z-index: 3; }
+  .hudTop { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: min(680px, 96vw); background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.22); border-radius: 14px; padding: 7px 12px; backdrop-filter: blur(4px); z-index: 3; pointer-events: none; }
   .scorebar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .hudBottom { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: min(680px, 96vw); background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.22); border-radius: 14px; padding: 9px 12px; backdrop-filter: blur(4px); z-index: 3; }
+  .hudBottom { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: min(680px, 96vw); background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.22); border-radius: 14px; padding: 9px 12px; backdrop-filter: blur(4px); z-index: 3; pointer-events: none; }
+  .hudTop button, .hudBottom button { pointer-events: auto; }
   .dicebox { display: flex; align-items: center; gap: 12px; justify-content: center; margin-bottom: 8px; }
   .die { width: 50px; height: 50px; background: linear-gradient(145deg, #ffffff, #d9d9d9); border-radius: 11px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 7px; box-shadow: 0 4px 10px rgba(0,0,0,.5), inset 0 -3px 6px rgba(0,0,0,.2); }
   .die i { width: 10px; height: 10px; border-radius: 50%; background: #212529; align-self: center; justify-self: center; visibility: hidden; }
@@ -63,7 +64,7 @@
 </head>
 <body>
 <h1 id="pageTitle">⚽ كرة السداسيات 3D</h1>
-<div class="sub" id="pageSub">ملعب سداسي ثلاثي الأبعاد • قطع مثل اللعبة الأصلية • ٦ ضد ٦ • الحركة بالنرد</div>
+<div class="sub" id="pageSub">ملعب سداسي ثلاثي الأبعاد • قطع مثل اللعبة الأصلية • ٤ ضد ٤ (حارس + ٣) • الحركة بالنرد</div>
 
 <!-- شاشة اختيار الوضع -->
 <div class="card" id="menuCard">
@@ -165,8 +166,8 @@ const GOALS_TO_WIN = 3, MAX_TURNS = 40;
 const ZONES = ['TL', 'TR', 'BL', 'BR', 'C'];
 
 const STARTS = {
-  B: [ [1,4],[3,2],[3,6],[5,4],[6,2],[6,6] ],
-  R: [ [12,4],[10,2],[10,6],[8,4],[7,2],[7,6] ]
+  B: [ [1,4],[3,2],[3,6],[5,4] ],
+  R: [ [12,4],[10,2],[10,6],[8,4] ]
 };
 const KICKOFF = { B: 3, R: 3 };
 
@@ -439,7 +440,7 @@ function updatePanel() {
   if (S.winner) ti.textContent = '🏁 انتهت المباراة';
   else ti.textContent = (S.turn === 'B' ? '🔵 دور الأزرق' : '🔴 دور الأحمر') + ' • الدور ' + Math.min(S.turns, MAX_TURNS) + (S.golden ? ' • ⚡ الهدف الذهبي' : '');
   document.getElementById('msgLine').textContent = S.lastMsg || '';
-  document.getElementById('stepsTxt').textContent = S.phase === 'move' ? 'الخطوات المتبقية: ' + S.steps : (S.phase === 'roll' ? 'بانتظار رمي النرد' : (S.phase === 'duel' ? 'مواجهة الحارس…' : ''));
+  document.getElementById('stepsTxt').textContent = S.phase === 'move' ? (S.steps > 0 ? 'الخطوات المتبقية: ' + S.steps + ' — اضغط أي قطعة من قطعك لتحريكها، فالنرد يتقسم بين القطع' : 'انتهت الخطوات — اضغط «إنهاء الدور»') : (S.phase === 'roll' ? 'بانتظار رمي النرد' : (S.phase === 'duel' ? 'مواجهة الحارس…' : ''));
   drawDie(S.die || 1);
   const mine = canAct();
   document.getElementById('btnRoll').disabled = !(mine && S.phase === 'roll');
