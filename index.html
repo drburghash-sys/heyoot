@@ -470,9 +470,16 @@ function onPawnTap(pid) {
   computeReach(p); render();
 }
 function tryGoalTap(side) {
-  if (!canAct() || !S || S.phase !== 'move') return;
+  if (!canAct() || !S || S.phase !== 'move') return false;
   const mine = S.turn === 'B' ? 'R' : 'L';
-  if (side === mine && canShoot()) startShoot();
+  if (side !== mine) { S.lastMsg = 'هذا مرماك أنت — سدّد على المرمى الآخر'; render(); return true; }
+  if (canShoot()) { startShoot(); return true; }
+  const c = carrier();
+  if (!c) S.lastMsg = 'الكرة حرة الآن — التقطها أولًا ثم سدّد';
+  else if (c.team !== S.turn) S.lastMsg = 'الكرة مع الخصم — اخطفها أولًا';
+  else S.lastMsg = 'لست في نطاق التسديد بعد: المسافة إلى المرمى ' + hexDist(c, goalOf(S.turn)) + ' وخطواتك المتبقية ' + S.steps + ' — قرّب الكرة أكثر';
+  render();
+  return true;
 }
 function onHexTap(q, r) {
   if (!canAct() || !selected) return;
@@ -763,9 +770,12 @@ function onTap3D(ev) {
   const hitMeshes = [];
   for (const id in R3.pawns) hitMeshes.push(R3.pawns[id].userData.hit);
   const hits = raycaster.intersectObjects(hitMeshes, false);
-  if (hits.length) { onPawnTap(hits[0].object.userData.pid); return; }
+  const firstPawn = hits.length ? hits[0].object.userData.pid : null;
+  const cNow = (S && S.ball && S.ball.kind === 'player') ? S.ball.id : null;
+  if (firstPawn && firstPawn === cNow) { onPawnTap(firstPawn); return; }
   const goalHits = raycaster.intersectObjects([R3.goals.L.hit, R3.goals.R.hit].filter(Boolean), false);
-  if (goalHits.length) { tryGoalTap(goalHits[0].object.userData.goalSide); return; }
+  if (goalHits.length && tryGoalTap(goalHits[0].object.userData.goalSide)) return;
+  if (hits.length) { onPawnTap(firstPawn); return; }
   const th = raycaster.intersectObjects(Object.values(R3.tiles), false);
   if (th.length) { const hx = th[0].object.userData.hex; onHexTap(hx.q, hx.r); return; }
   const o = raycaster.ray.origin, d = raycaster.ray.direction;
