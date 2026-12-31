@@ -127,10 +127,8 @@
     </div>
     <div class="hudBtns">
       <button id="btnRoll">🎲 رمي النرد</button>
-      <button id="btnPass" class="blue" disabled>↗️ تمرير</button>
-      <button id="btnShoot" class="gold" disabled>🥅 تسديد</button>
-      <button id="btnEnd" class="red" disabled>⏭️ إنهاء الدور</button>
       <button id="btnView" class="ghost">🔭 منظور 3D</button>
+      <button id="btnCenter" class="ghost">🎯 توسيط</button>
       <button id="btnFS" class="ghost">⛶ كامل الشاشة</button>
       <button id="btnNew" class="ghost">مباراة جديدة</button>
       <button id="btnMenu" class="ghost">القائمة</button>
@@ -222,9 +220,9 @@ function hexLine(a, b) {
   return line;
 }
 let lastPaths = {};   // playerId -> [hex,...] لمسار الحركة المرئي
-function computeReach(p) {
-  reach = {};
-  if (S.phase !== 'move' || S.steps <= 0 || p.down) return;
+function computeReachMap(p) {
+  const map = {};
+  if (S.phase !== 'move' || S.steps <= 0 || p.down) return map;
   for (let q = 0; q < COLS; q++) for (let r = 0; r < ROWS; r++) {
     if (q === p.q && r === p.r) continue;
     const d = hexDist(p, { q, r });
@@ -236,9 +234,11 @@ function computeReach(p) {
     let blocked = false;
     for (let i = 1; i < line.length - 1; i++) if (at(line[i].q, line[i].r)) { blocked = true; break; }
     if (blocked) continue;                                  // أي قطعة تحجب ما خلفها
-    reach[key(q, r)] = { dist: d, path: line };
+    map[key(q, r)] = { dist: d, path: line };
   }
+  return map;
 }
+function computeReach(p) { reach = computeReachMap(p); }
 function computePasses() {
   passTargets = {};
   const c = carrier();
@@ -276,6 +276,7 @@ function stepBackHex(victim, attackerFrom) {
   return best || freeNear(victim.q, victim.r, { q: victim.q, r: victim.r });
 }
 function doMove(p, nq, nr) {
+  clearAutoEnd();
   const cell = reach[key(nq, nr)];
   const dist = cell.dist;
   const from = { q: p.q, r: p.r };
@@ -313,6 +314,7 @@ function doMove(p, nq, nr) {
   afterAction();
 }
 function doPass(pid) {
+  clearAutoEnd();
   if (!passTargets[pid]) return;
   S.ball = { kind: 'player', id: pid };       // تمرير مجاني ضمن النطاق
   S.lastMsg = 'تمريرة ناجحة';
@@ -328,6 +330,7 @@ function canShoot() {
 }
 function startShoot() {
   if (!canShoot()) return;
+  clearAutoEnd();
   S.phase = 'duel';
   S.duelId++;
   S.duel = { shooter: S.turn, keeperZone: null, shooterZone: null };
@@ -383,9 +386,27 @@ function onGoal(team) {
   }
   selected = null; passMode = false; reach = {}; passTargets = {};
   render(); sync();
+  maybeAI();
 }
 
 /* ======== سير الدور ======== */
+let autoEndTimer = null;
+function clearAutoEnd() { if (autoEndTimer) { clearTimeout(autoEndTimer); autoEndTimer = null; } }
+function anyActionAvailable() {
+  if (canShoot()) return true;
+  computePasses();
+  if (Object.keys(passTargets).length) return true;
+  for (const p of S.players) if (p.team === S.turn && !p.down && Object.keys(computeReachMap(p)).length) return true;
+  return false;
+}
+function scheduleAutoEnd() {
+  clearAutoEnd();
+  if (!S || S.winner || S.phase !== 'move') return;
+  if (mode === 'ai' && S.turn !== 'B') return;
+  if (mode === 'online' && S.turn !== myTeam) return;
+  if (S.steps > 0 && anyActionAvailable()) return;
+  autoEndTimer = setTimeout(() => { autoEndTimer = null; if (S && !S.winner && S.phase === 'move') endTurn(); }, 1200);
+}
 function afterAction() {
   reach = {}; passTargets = {};
   if (selected && P(selected) && P(selected).team === S.turn && !P(selected).down) {
@@ -394,8 +415,10 @@ function afterAction() {
   }
   render(); sync();
   maybeAI();
+  scheduleAutoEnd();
 }
 function endTurn() {
+  clearAutoEnd();
   if (S.winner || S.phase === 'duel') return;
   // الفريق المنتهي دوره: من قضى إسقاطه يقوم
   for (const p of S.players) if (p.team === S.turn && p.down === 1) p.down = 0;
@@ -424,7 +447,7 @@ function rollDie() {
   const die = document.getElementById('dieBox');
   die.classList.add('rolling');
   let n = 0;
-  const iv = setInterval(() => { drawDie(1 + Math.floor(Math.random() * 6)); if (++n > 7) { clearInterval(iv); die.classList.remove('rolling'); const v = 1 + Math.floor(Math.random() * 6); drawDie(v); S.die = v; S.steps = v; S.phase = 'move'; S.lastMsg = 'النرد: ' + v + ' خطوة — حرّك لاعبيك'; render(); sync(); maybeAI(); } }, 70);
+  const iv = setInterval(() => { drawDie(1 + Math.floor(Math.random() * 6)); if (++n > 7) { clearInterval(iv); die.classList.remove('rolling'); const v = 1 + Math.floor(Math.random() * 6); drawDie(v); S.die = v; S.steps = v; S.phase = 'move'; S.lastMsg = 'النرد: ' + v + ' خطوة — حرّك لاعبيك'; render(); sync(); maybeAI(); scheduleAutoEnd(); } }, 70);
 }
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 function drawDie(v) {
@@ -434,14 +457,22 @@ function drawDie(v) {
 function onPawnTap(pid) {
   if (!canAct()) return;
   const p = P(pid);
-  if (passMode && passTargets[pid]) { doPass(pid); return; }
+  if (!p || S.phase !== 'move') return;
   if (p.team !== S.turn) {
     if (selected && reach[key(p.q, p.r)]) doMove(P(selected), p.q, p.r);
     return;
   }
-  if (S.phase !== 'move' || p.down) return;
-  selected = pid; passMode = false;
+  if (p.down) return;
+  computePasses();
+  const c = carrier();
+  if (c && c.id !== pid && passTargets[pid]) { doPass(pid); return; }
+  selected = pid;
   computeReach(p); render();
+}
+function tryGoalTap(side) {
+  if (!canAct() || !S || S.phase !== 'move') return;
+  const mine = S.turn === 'B' ? 'R' : 'L';
+  if (side === mine && canShoot()) startShoot();
 }
 function onHexTap(q, r) {
   if (!canAct() || !selected) return;
@@ -461,15 +492,10 @@ function updatePanel() {
   if (S.winner) ti.textContent = '🏁 انتهت المباراة';
   else ti.textContent = (S.turn === 'B' ? '🔵 دور الأزرق' : '🔴 دور الأحمر') + ' • الدور ' + Math.min(S.turns, MAX_TURNS) + (S.golden ? ' • ⚡ الهدف الذهبي' : '');
   document.getElementById('msgLine').textContent = S.lastMsg || '';
-  document.getElementById('stepsTxt').textContent = S.phase === 'move' ? (S.steps > 0 ? 'الخطوات المتبقية: ' + S.steps + ' — اضغط أي قطعة من قطعك لتحريكها، فالنرد يتقسم بين القطع' : 'انتهت الخطوات — اضغط «إنهاء الدور»') : (S.phase === 'roll' ? 'بانتظار رمي النرد' : (S.phase === 'duel' ? 'مواجهة الحارس…' : ''));
+  document.getElementById('stepsTxt').textContent = S.phase === 'move' ? (S.steps > 0 ? 'الخطوات المتبقية: ' + S.steps + ' — اضغط قطعة لتحريكها، واضغط زميلًا للتمرير إليه، والمرمى للتسديد إن كنت في النطاق' : 'انتهت الخطوات — ينتقل الدور تلقائيًا') : (S.phase === 'roll' ? 'بانتظار رمي النرد' : (S.phase === 'duel' ? 'مواجهة الحارس…' : ''));
   drawDie(S.die || 1);
   const mine = canAct();
   document.getElementById('btnRoll').disabled = !(mine && S.phase === 'roll');
-  document.getElementById('btnEnd').disabled = !(mine && S.phase === 'move');
-  const bp = document.getElementById('btnPass');
-  bp.disabled = !(mine && S.phase === 'move' && !!carrier());
-  bp.textContent = passMode ? '✖️ إلغاء التمرير' : '↗️ تمرير';
-  document.getElementById('btnShoot').disabled = !(mine && canShoot());
   updateDuelUI();
 }
 
@@ -588,6 +614,16 @@ function init3D() {
       scene.add(grp);
       goals[side] = { grp, glow };
     }
+    // صناديق لمس عند المرميين
+    const goalHitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    for (const side of ['L', 'R']) {
+      const gx = side === 'R' ? wx(COLS, MID) : wx(-1, MID);
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.9, 3.8), goalHitMat);
+      hit.position.set(gx, 0.95, wz(0, MID));
+      hit.userData.goalSide = side;
+      scene.add(hit);
+      goals[side].hit = hit;
+    }
     // القطع (اللاعبون)
     const profile = [];
     [[0.001, 0], [0.60, 0], [0.60, 0.10], [0.42, 0.17], [0.33, 0.30], [0.28, 0.60], [0.38, 0.70], [0.40, 0.78], [0.26, 0.86], [0.13, 0.94], [0.001, 0.97]]
@@ -644,7 +680,38 @@ function init3D() {
 
     R3 = { renderer, scene, camera, tiles, pawns, ball, selRing, carRing, goals, passRings: [] };
     fitCamera(true);
-    renderer.domElement.addEventListener('pointerdown', onTap3D);
+    const el = renderer.domElement;
+    const pointers = new Map();
+    let panMoved = false, downX = 0, downY = 0, downT = 0, pinchD0 = 0, zoomAtPinch = 1;
+    el.addEventListener('pointerdown', e => {
+      try { el.setPointerCapture(e.pointerId); } catch {}
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) { downX = e.clientX; downY = e.clientY; downT = performance.now(); panMoved = false; }
+      else if (pointers.size === 2) { const a = [...pointers.values()]; pinchD0 = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); zoomAtPinch = zoomFactor; panMoved = true; }
+    });
+    el.addEventListener('pointermove', e => {
+      if (!pointers.has(e.pointerId)) return;
+      const prev = pointers.get(e.pointerId);
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (!followMode) return;
+      if (pointers.size === 1) {
+        if (Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY) > 12) panMoved = true;
+        if (panMoved) applyPan(dx, dy);
+      } else if (pointers.size === 2 && pinchD0 > 0) {
+        const a = [...pointers.values()];
+        const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+        if (d > 0) zoomFactor = Math.max(0.5, Math.min(1.9, zoomAtPinch * pinchD0 / d));
+      }
+    });
+    const endPointer = e => {
+      const wasTap = pointers.size === 1 && !panMoved && performance.now() - downT < 600 && pointers.has(e.pointerId);
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinchD0 = 0;
+      if (wasTap) onTap3D(e);
+    };
+    el.addEventListener('pointerup', endPointer);
+    el.addEventListener('pointercancel', e => pointers.delete(e.pointerId));
     window.addEventListener('resize', () => fitCamera(false));
     animate3D();
   } catch (e) { R3 = null; }
@@ -673,6 +740,19 @@ function fitCamera(snap) {
   if (snap) { camLookCur.set(0, 0, 0); R3.camera.position.copy(viewOffset); R3.camera.lookAt(camLookCur); }
 }
 const raycaster = typeof THREE !== 'undefined' ? new THREE.Raycaster() : null;
+const panOffset = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
+let zoomFactor = 1;
+function applyPan(dx, dy) {
+  if (!R3 || !viewOffset || !panOffset) return;
+  const el = R3.renderer.domElement;
+  const dist = viewOffset.length() * zoomFactor;
+  const k = (2 * dist * Math.tan(R3.camera.fov * Math.PI / 360)) / Math.max(200, el.clientHeight);
+  const dir = new THREE.Vector3(); R3.camera.getWorldDirection(dir);
+  const right = new THREE.Vector3().crossVectors(dir, R3.camera.up).normalize();
+  const far = new THREE.Vector3().crossVectors(R3.camera.up, right).normalize();
+  panOffset.addScaledVector(right, -dx * k).addScaledVector(far, dy * k);
+  if (panOffset.length() > 30) panOffset.setLength(30);
+}
 function onTap3D(ev) {
   if (!R3 || !S) return;
   const rect = R3.renderer.domElement.getBoundingClientRect();
@@ -683,6 +763,8 @@ function onTap3D(ev) {
   for (const id in R3.pawns) hitMeshes.push(R3.pawns[id].userData.hit);
   const hits = raycaster.intersectObjects(hitMeshes, false);
   if (hits.length) { onPawnTap(hits[0].object.userData.pid); return; }
+  const goalHits = raycaster.intersectObjects([R3.goals.L.hit, R3.goals.R.hit].filter(Boolean), false);
+  if (goalHits.length) { tryGoalTap(goalHits[0].object.userData.goalSide); return; }
   const th = raycaster.intersectObjects(Object.values(R3.tiles), false);
   if (th.length) { const hx = th[0].object.userData.hex; onHexTap(hx.q, hx.r); return; }
   const o = raycaster.ray.origin, d = raycaster.ray.direction;
@@ -692,11 +774,16 @@ function onTap3D(ev) {
     const rr = (pz + MIDZ) / (1.5 * HS3);
     const qq = (px + MIDX) / W3 - rr / 2;
     const hx = cubeRound(qq, -qq - rr, rr);
-    if (inBoard(hx.q, hx.r)) onHexTap(hx.q, hx.r);
+    if (inBoard(hx.q, hx.r)) { onHexTap(hx.q, hx.r); return; }
+    if (canAct() && S.phase === 'move' && canShoot()) {
+      if (S.turn === 'B' && hx.q >= COLS) startShoot();
+      else if (S.turn === 'R' && hx.q < 0) startShoot();
+    }
   }
 }
 
 function render() {
+  if (S && S.phase === 'move' && carrier()) computePasses();
   updatePanel();
   if (!R3 || !S) return;
   // البلاطات: إعادة الضبط ثم تمييز المدى
@@ -753,12 +840,14 @@ function animate3D() {
   if (!R3) return;
   const t = performance.now() / 1000;
   if (followMode && viewOffset && S) {
-    // كاميرا قريبة تتبع الكرة/القطعة المختارة في الوضع العمودي
+    // كاميرا قريبة تتبع الكرة/القطعة المختارة، مع إزاحة يدوية بالسحب وتقريب بالقرص
     let fx = R3.ball.position.x, fz = R3.ball.position.z;
     if (selected && R3.pawns[selected]) { fx = R3.pawns[selected].position.x; fz = R3.pawns[selected].position.z; }
-    fx = Math.max(-21, Math.min(21, fx)); fz = Math.max(-8.5, Math.min(8.5, fz));
+    if (panOffset) { fx += panOffset.x; fz += panOffset.z; }
+    fx = Math.max(-24, Math.min(24, fx)); fz = Math.max(-11, Math.min(11, fz));
     camLookCur.lerp(new THREE.Vector3(fx, 0, fz), 0.06);
-    R3.camera.position.set(camLookCur.x + viewOffset.x, viewOffset.y, camLookCur.z + viewOffset.z);
+    const off = viewOffset.clone().multiplyScalar(zoomFactor);
+    R3.camera.position.set(camLookCur.x + off.x, off.y, camLookCur.z + off.z);
     R3.camera.lookAt(camLookCur);
   } else if (camGoal) {
     R3.camera.position.lerp(camGoal.pos, 0.055);
@@ -1036,14 +1125,7 @@ $('btnWa').onclick = () => {
 };
 $('btnCopy').onclick = async () => { try { await navigator.clipboard.writeText($('inviteLink').textContent); $('btnCopy').textContent = 'تم النسخ ✓'; setTimeout(() => $('btnCopy').textContent = 'نسخ الرابط', 1500); } catch {} };
 $('btnRoll').onclick = () => { if (canAct()) rollDie(); };
-$('btnEnd').onclick = () => { if (canAct() && S.phase === 'move') endTurn(); };
-$('btnPass').onclick = () => {
-  if (!canAct() || S.phase !== 'move' || !carrier()) return;
-  passMode = !passMode;
-  if (passMode) { selected = S.ball.id; computePasses(); if (!Object.keys(passTargets).length) { S.lastMsg = 'لا زميل ضمن النطاق الآن'; passMode = false; } }
-  render();
-};
-$('btnShoot').onclick = () => { if (canAct()) startShoot(); };
+$('btnCenter').onclick = () => { if (panOffset) panOffset.set(0, 0, 0); zoomFactor = 1; };
 $('btnView').onclick = () => {
   viewMode = viewMode === '3d' ? '2d' : (viewMode === '2d' ? 'full' : '3d');
   $('btnView').textContent = viewMode === '3d' ? '🔭 منظور 3D' : (viewMode === '2d' ? '🗺️ منظر علوي' : '🏟️ الملعب كاملًا');
