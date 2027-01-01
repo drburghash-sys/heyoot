@@ -60,6 +60,9 @@
   .goalGrid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; background: rgba(255,255,255,.1); border: 3px solid #fff; border-bottom-width: 6px; border-radius: 6px; padding: 10px; }
   .goalGrid button { padding: 16px 4px; font-size: 14.5px; background: linear-gradient(180deg, #1971c2, #12548f); box-shadow: 0 3px 0 #0b3559; }
   .goalGrid button:active { transform: translateY(2px); }
+  #goalBanner { position: fixed; inset: 0; z-index: 45; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); pointer-events: none; }
+  #goalBanner .gbCard { background: linear-gradient(180deg, #14532d, #052e16); border: 2px solid #ffd43b; color: #fff; border-radius: 18px; padding: 22px 30px; font-size: 26px; font-weight: bold; text-align: center; box-shadow: 0 14px 44px rgba(0,0,0,.65); }
+  #goalBanner .gbSub { font-size: 16px; font-weight: normal; margin-top: 8px; color: #ffe066; }
 </style>
 </head>
 <body>
@@ -135,6 +138,8 @@
     </div>
   </div>
 </div>
+
+<div id="goalBanner" class="hidden"><div class="gbCard"><div id="gbText"></div><div class="gbSub" id="gbSub"></div></div></div>
 
 <!-- نافذة التسديد -->
 <div id="duelOverlay" class="hidden">
@@ -370,7 +375,17 @@ function resolveDuel() {
   render(); sync();
   maybeAI();
 }
+let lastGoalAt = 0;
 function onGoal(team) {
+  lastGoalAt = Date.now();
+  const gb = document.getElementById('goalBanner');
+  if (gb) {
+    document.getElementById('gbText').textContent = '⚽ هدـــف لـ' + (team === 'B' ? 'الأزرق 🔵' : 'الأحمر 🔴') + '!';
+    const winsNow = (team === 'B' ? S.scoreB + 1 : S.scoreR + 1) >= GOALS_TO_WIN || S.golden;
+    document.getElementById('gbSub').textContent = winsNow ? 'انتهت المباراة بهذا الهدف!' : 'النتيجة الآن: الأزرق ' + (S.scoreB + (team === 'B' ? 1 : 0)) + ' — ' + (S.scoreR + (team === 'R' ? 1 : 0)) + ' الأحمر • تعود القطع لأماكنها والانطلاقة للفريق الذي استقبل الهدف';
+    gb.classList.remove('hidden');
+    setTimeout(() => gb.classList.add('hidden'), 2800);
+  }
   if (team === 'B') S.scoreB++; else S.scoreR++;
   S.lastMsg = '⚽ هدـــف لـ' + (team === 'B' ? 'الأزرق' : 'الأحمر') + '!';
   if ((team === 'B' ? S.scoreB : S.scoreR) >= GOALS_TO_WIN || S.golden) {
@@ -973,7 +988,7 @@ function maybeAI() {
 async function aiTurn(gid) {
   aiRunning = true;
   try {
-    await wait(650);
+    await wait(650 + Math.max(0, 2400 - (Date.now() - lastGoalAt)));
     if (gid !== gameId || mode !== 'ai' || !S || S.turn !== 'R') return;
     if (S.phase === 'roll') { rollDie(); await wait(950); }
     let guard = 0;
