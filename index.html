@@ -242,7 +242,7 @@ function computeReach(p) { reach = computeReachMap(p); }
 function computePasses() {
   passTargets = {};
   const c = carrier();
-  if (S.phase !== 'move' || !c || S.steps <= 0) return;
+  if (S.phase !== 'move' || !c || S.steps <= 0 || c.team !== S.turn) return;
   for (const t of S.players) {
     if (t.team !== c.team || t.id === c.id || t.down) continue;
     const d = hexDist(c, t);
@@ -499,7 +499,18 @@ function updatePanel() {
   if (S.winner) ti.textContent = '🏁 انتهت المباراة';
   else ti.textContent = (S.turn === 'B' ? '🔵 دور الأزرق' : '🔴 دور الأحمر') + ' • الدور ' + Math.min(S.turns, MAX_TURNS) + (S.golden ? ' • ⚡ الهدف الذهبي' : '');
   document.getElementById('msgLine').textContent = S.lastMsg || '';
-  document.getElementById('stepsTxt').textContent = S.phase === 'move' ? (S.steps > 0 ? 'الخطوات المتبقية: ' + S.steps + ' — اضغط قطعة لتحريكها، واضغط زميلًا للتمرير إليه، والمرمى للتسديد إن كنت في النطاق' : 'انتهت الخطوات — ينتقل الدور تلقائيًا') : (S.phase === 'roll' ? 'بانتظار رمي النرد' : (S.phase === 'duel' ? 'مواجهة الحارس…' : ''));
+  let hint = '';
+  if (S.phase === 'move') {
+    if (S.steps <= 0) hint = 'انتهت الخطوات — ينتقل الدور تلقائيًا';
+    else {
+      const c = carrier();
+      if (c && c.team === S.turn) hint = 'الخطوات المتبقية: ' + S.steps + ' — الكرة معك: اضغط قطعة لتحريكها، واضغط زميلًا للتمرير إليه، والمرمى للتسديد إن كنت في النطاق';
+      else if (c) hint = 'الخطوات المتبقية: ' + S.steps + ' — الكرة مع الخصم: حرّك لاعبيك نحو حاملها لخطف الكرة منه أو إسقاطه';
+      else hint = 'الخطوات المتبقية: ' + S.steps + ' — الكرة حرة على الملعب: حرّك لاعبًا إلى مربعها لالتقاطها';
+    }
+  } else if (S.phase === 'roll') hint = 'بانتظار رمي النرد';
+  else if (S.phase === 'duel') hint = 'مواجهة الحارس…';
+  document.getElementById('stepsTxt').textContent = hint;
   drawDie(S.die || 1);
   const mine = canAct();
   document.getElementById('btnRoll').disabled = !(mine && S.phase === 'roll');
