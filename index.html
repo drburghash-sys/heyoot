@@ -161,7 +161,7 @@
 <script>
 'use strict';
 /* ======== كرة السداسيات 3D — القواعد المتفق عليها ٢٠٢٦-١٢-٣١ ======== */
-const COLS = 30, ROWS = 19, MID = 9;
+const COLS = 25, ROWS = 17, MID = 8;
 const GOAL_L = { q: -1, r: MID }, GOAL_R = { q: COLS, r: MID };
 const DIRS = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
 const key = (q, r) => q + ',' + r;
@@ -170,8 +170,8 @@ const GOALS_TO_WIN = 3, MAX_TURNS = 100;
 const ZONES = ['TL', 'TR', 'BL', 'BR', 'C'];
 
 const STARTS = {
-  B: [ [2,9],[6,5],[6,13],[10,9] ],
-  R: [ [27,9],[23,5],[23,13],[19,9] ]
+  B: [ [2,8],[5,4],[5,12],[9,8] ],
+  R: [ [22,8],[19,4],[19,12],[15,8] ]
 };
 const KICKOFF = { B: 3, R: 3 };
 
@@ -333,14 +333,28 @@ function canShoot() {
   if (!c || S.phase !== 'move' || S.steps <= 0 || c.team !== S.turn) return false;
   return hexDist(c, goalOf(c.team)) <= S.steps;
 }
+function keeperReturn() {
+  const defTeam = S.turn === 'B' ? 'R' : 'B';
+  const gk = S.players.find(p => p.team === defTeam && p.gk);
+  if (!gk) return;
+  const home = STARTS[defTeam][0];
+  const dest = (gk.q === home[0] && gk.r === home[1]) ? { q: gk.q, r: gk.r }
+    : (!at(home[0], home[1]) ? { q: home[0], r: home[1] } : freeNear(home[0], home[1]));
+  if (gk.q !== dest.q || gk.r !== dest.r) {
+    lastPaths[gk.id] = [{ q: dest.q, r: dest.r }];
+    gk.q = dest.q; gk.r = dest.r;
+  }
+  gk.down = 0;
+}
 function startShoot() {
   if (!canShoot()) return;
   clearAutoEnd();
+  keeperReturn();
   S.phase = 'duel';
   S.duelId++;
   S.duel = { shooter: S.turn, keeperZone: null, shooterZone: null };
   selected = null; passMode = false; reach = {}; passTargets = {};
-  S.lastMsg = 'تسديدة من ' + (S.turn === 'B' ? 'الأزرق' : 'الأحمر') + ' — الحارس يختار منطقته…';
+  S.lastMsg = 'تسديدة من ' + (S.turn === 'B' ? 'الأزرق' : 'الأحمر') + ' — عاد الحارس إلى مرماه ويختار منطقته سرًا…';
   render(); sync();
   duelFlow();
 }
