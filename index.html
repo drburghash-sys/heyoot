@@ -130,6 +130,7 @@
     </div>
     <div class="hudBtns">
       <button id="btnRoll">🎲 رمي النرد</button>
+      <button id="btnEnd" class="ghost">⏭️ إنهاء الدور</button>
       <button id="btnView" class="ghost">🔭 منظور 3D</button>
       <button id="btnCenter" class="ghost">🎯 توسيط</button>
       <button id="btnFS" class="ghost">⛶ كامل الشاشة</button>
@@ -501,12 +502,12 @@ function onPawnTap(pid) {
 function tryGoalTap(side) {
   if (!canAct() || !S || S.phase !== 'move') return false;
   const mine = S.turn === 'B' ? 'R' : 'L';
-  if (side !== mine) { S.lastMsg = 'هذا مرماك أنت — سدّد على المرمى الآخر'; render(); return true; }
+  if (side !== mine) { S.lastMsg = 'هذا مرماك أنت — التسديد يكون على مرمى الخصم في الجهة المقابلة'; render(); return true; }
   if (canShoot()) { startShoot(); return true; }
   const c = carrier();
   if (!c) S.lastMsg = 'الكرة حرة الآن — التقطها أولًا ثم سدّد';
   else if (c.team !== S.turn) S.lastMsg = 'الكرة مع الخصم — اخطفها أولًا';
-  else S.lastMsg = 'لست في نطاق التسديد بعد: المسافة إلى المرمى ' + hexDist(c, goalOf(S.turn)) + ' وخطواتك المتبقية ' + S.steps + ' — قرّب الكرة أكثر';
+  else S.lastMsg = 'لست في نطاق التسديد بعد: المسافة إلى مرمى الخصم ' + hexDist(c, goalOf(S.turn)) + ' وخطواتك المتبقية ' + S.steps + ' — قرّب الكرة أكثر';
   render();
   return true;
 }
@@ -543,6 +544,8 @@ function updatePanel() {
   drawDie(S.die || 1);
   const mine = canAct();
   document.getElementById('btnRoll').disabled = !(mine && S.phase === 'roll');
+  const be = document.getElementById('btnEnd');
+  if (be) be.disabled = !(mine && S.phase === 'move');
   updateDuelUI();
 }
 
@@ -1176,6 +1179,7 @@ $('btnWa').onclick = () => {
 };
 $('btnCopy').onclick = async () => { try { await navigator.clipboard.writeText($('inviteLink').textContent); $('btnCopy').textContent = 'تم النسخ ✓'; setTimeout(() => $('btnCopy').textContent = 'نسخ الرابط', 1500); } catch {} };
 $('btnRoll').onclick = () => { if (canAct()) rollDie(); };
+$('btnEnd').onclick = () => { if (canAct() && S && S.phase === 'move') endTurn(); };
 $('btnCenter').onclick = () => { if (panOffset) panOffset.set(0, 0, 0); zoomFactor = 1; };
 $('btnView').onclick = () => {
   viewMode = viewMode === '3d' ? '2d' : (viewMode === '2d' ? 'full' : '3d');
