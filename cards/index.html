@@ -86,6 +86,12 @@
   #dmgPop { position: fixed; top: 34%; left: 50%; transform: translate(-50%,-50%); font-size: 44px; font-weight: bold; color: #ff5252; text-shadow: 0 3px 12px #000; z-index: 60; pointer-events: none; opacity: 0; transition: opacity .25s, transform .25s; }
   #dmgPop.show { opacity: 1; transform: translate(-50%,-60%) scale(1.1); }
   #dmgPop.heal { color: #69f0ae; }
+  #coach {
+    background: linear-gradient(180deg, #4a3b12, #2e2408); border: 1.5px solid #ffd54f; border-radius: 12px;
+    padding: 9px 12px; margin: 8px 0 2px; font-size: 14.5px; line-height: 1.7; color: #fff8e1; text-align: center;
+  }
+  #coach button { font-size: 12px; padding: 5px 10px; margin-top: 6px; }
+  .coach-glow { outline: 3px solid #ffd54f !important; outline-offset: 2px; animation: pulse 1s infinite; border-radius: 10px; }
 </style>
 </head>
 <body>
@@ -108,12 +114,14 @@
   <div class="field" id="fieldMe"></div>
   <div class="lpbar" id="lpMe"><span class="who">🧑 أنت</span><div class="track"><div class="fill" id="fillMe"></div></div><span class="num" id="numMe">4000</span></div>
 
+  <div id="coach" class="hidden"></div>
   <div id="actionBar"></div>
   <div class="zone-label"><span>يدك — اضغط بطاقة للعبها</span><span id="deckMeInfo"></span></div>
   <div id="hand"></div>
   <div id="controls">
     <button id="btnEnd" class="danger">⏭️ إنهاء الدور</button>
     <button id="btnNew" class="ghost">🔄 مبارزة جديدة</button>
+    <button id="btnTut" class="ghost">🎓 تعليمية</button>
   </div>
 </div>
 
@@ -131,6 +139,7 @@
       • إن كان ملعب خصمك خاليًا هاجم نقاط حياته مباشرة بكامل قوتك!
     </div>
     <button id="btnStart">🃏 ابدأ المبارزة</button>
+    <button id="btnTutStart" class="ghost" style="margin-top:8px">🎓 جولة تعليمية أولًا</button>
   </div>
 </div>
 
@@ -178,6 +187,7 @@ let _uid = 0;
 let G = null;
 let sel = null;        // اختيار اللاعب الحالي
 let busy = false;      // أثناء دور الكمبيوتر أو الأنيميشن
+let tut = null;        // الجولة التعليمية: { step } أو null
 
 function mkInst(cid) { const c = CARDS[cid]; return { uid: ++_uid, cid, pos: "atk", attacked: false, summonedAt: -1, switchedAt: -1, boost: 0 }; }
 function newSide() { return { lp: START_LP, deck: [], hand: [], field: [null, null, null], grave: [], summoned: false }; }
@@ -187,6 +197,7 @@ function other(side) { return side === "me" ? "ai" : "me"; }
 function sideName(side) { return side === "me" ? "أنت" : "الخصم"; }
 
 function newGame() {
+  tut = null;
   G = { turn: "me", turnNo: 1, over: false, sides: { me: newSide(), ai: newSide() } };
   for (const s of ["me", "ai"]) {
     G.sides[s].deck = shuffle(DECKLIST.slice());
@@ -372,12 +383,21 @@ function endTurn() {
   if (G.over) { render(); return; }
   setLog("دور " + sideName(G.turn) + " (" + Math.ceil(G.turnNo / 2) + ") — " + (G.turn === "me" ? "اسحب وخطّط هجومك!" : "الخصم يفكّر…"), "");
   render();
-  if (G.turn === "ai" && !G.over) { busy = true; setTimeout(aiTurn, 750); }
+  if (G.turn === "ai" && !G.over) { busy = true; setTimeout(tut ? tutAiTurn : aiTurn, 750); }
 }
 function gameOver(winner, why) {
   if (G.over) return;
   G.over = true; busy = false;
   const ov = document.getElementById("overlay");
+  if (tut) {
+    document.getElementById("ovTitle").textContent = winner === "me" ? "🏆 أكملت الجولة التعليمية وفزت!" : "انتهت الجولة التعليمية";
+    document.getElementById("ovText").textContent = winner === "me" ? "تعلّمت الأساس كاملًا: الاستدعاء، السحر، المعركة، الدفاع، التعزيز، والهجوم المباشر. الآن جرّب مبارزة حقيقية!" : "لا بأس — أعد الجولة التعليمية أو ابدأ مبارزة حقيقية.";
+    document.getElementById("ovRules").classList.add("hidden");
+    document.getElementById("btnStart").textContent = "🃏 ابدأ مبارزة حقيقية";
+    ov.classList.remove("hidden");
+    render();
+    return;
+  }
   document.getElementById("ovTitle").textContent = winner === "me" ? "🏆 فزت بالمبارزة!" : "💀 خسرت المبارزة";
   document.getElementById("ovText").textContent = (why ? why + " — " : "") + (winner === "me" ? "صفّيت نقاط حياة الخصم. مبارزة رائعة!" : "صفّى الخصم نقاط حياتك. جرّب تشكيلة هجوم أسرع!");
   document.getElementById("ovRules").classList.add("hidden");
@@ -566,6 +586,7 @@ function render() {
   lpAi.classList.toggle("directTarget", !!directOk);
   lpAi.onclick = directOk ? () => { const a = sel.attacker; sel = null; resolveAttack("me", a, { type: "direct" }); render(); } : null;
   renderActions();
+  renderCoach();
 }
 function btn(label, fn, cls) {
   const b = document.createElement("button");
@@ -601,7 +622,7 @@ function renderActions() {
       else if (need === 0 && freeSlot("me") < 0) { bar.appendChild(btn("الملعب ممتلئ (٣ وحوش)", () => {}, "ghost")).disabled = true; }
       else {
         bar.appendChild(btn("⚔️ استدعاء بهجوم", () => startSummonFlow(sel.idx, "atk", need)));
-        bar.appendChild(btn("🛡️ استدعاء بدفاع", () => startSummonFlow(sel.idx, "def", need)));
+        if (!tut) bar.appendChild(btn("🛡️ استدعاء بدفاع", () => startSummonFlow(sel.idx, "def", need)));
         if (need) bar.appendChild(btn("يحتاج " + need + " تضحية", () => {}, "ghost")).disabled = true;
       }
     }
@@ -617,7 +638,7 @@ function renderActions() {
     const m = me.field[sel.idx];
     if (!m) { sel = null; return; }
     if (canAttack("me", sel.idx)) bar.appendChild(btn("⚔️ هجوم بـ«" + CARDS[m.cid].name + "»", () => { sel = { kind: "attackTarget", attacker: sel.idx }; setLog("اختر هدف الهجوم: وحش الخصم" + (G.sides.ai.field.every(x => !x) ? " أو اضغط شريط حياة الخصم للهجوم المباشر" : "") + ".", ""); render(); }));
-    if (!m.attacked && m.summonedAt !== G.turnNo && m.switchedAt !== G.turnNo) bar.appendChild(btn("🔄 تبديل الوضعية (" + (m.pos === "atk" ? "إلى دفاع" : "إلى هجوم") + ")", () => {
+    if (!tut && !m.attacked && m.summonedAt !== G.turnNo && m.switchedAt !== G.turnNo) bar.appendChild(btn("🔄 تبديل الوضعية (" + (m.pos === "atk" ? "إلى دفاع" : "إلى هجوم") + ")", () => {
       m.pos = m.pos === "atk" ? "def" : "atk"; m.switchedAt = G.turnNo; sel = null;
       setLog("بدّل «" + CARDS[m.cid].name + "» وضعيته.", ""); render();
     }));
@@ -647,12 +668,14 @@ function myTurnActive() { return G && !G.over && !busy && G.turn === "me"; }
 function onHandTap(i) {
   if (!myTurnActive()) return;
   const cid = G.sides.me.hand[i], c = CARDS[cid];
+  if (tut && !tutHandAllowed(cid)) { tutHint(); return; }
   if (c.spell && c.eff === "boost") { sel = { kind: "spellTarget", handIdx: i }; setLog("اختر وحشك من الملعب لتعزيزه +٧٠٠.", ""); render(); return; }
   sel = { kind: "hand", idx: i };
   render();
 }
 function onFieldTap(side, i) {
   if (!myTurnActive()) return;
+  if (tut && !tutFieldAllowed(side, i)) { tutHint(); return; }
   const me = G.sides.me;
   if (sel && sel.kind === "attackTarget" && side === "ai") {
     const a = sel.attacker; sel = null;
@@ -680,6 +703,112 @@ function onFieldTap(side, i) {
   if (me.field[i]) { sel = { kind: "field", idx: i }; render(); }
 }
 
+/* ================= الجولة التعليمية ================= */
+const TUT_TEXT = {
+  1: "🎓 خطوة ١ من ١٠ — الاستدعاء: اضغط بطاقة «تنين اللهب» 🐉 في يدك بالأسفل (٤ نجوم، هجومه ١٨٠٠).",
+  2: "🎓 خطوة ٢ من ١٠ — السحر: اضغط «كرة النار» 🔥 في يدك ثم زر «تفعيل» لتضرب الخصم بـ٨٠٠ مباشرة.",
+  3: "🎓 خطوة ٣ من ١٠ — لا هجوم في الدور الأول أبدًا. اضغط «إنهاء الدور» ⏭️ وراقب الخصم.",
+  4: "🎓 خطوة ٤ من ١٠ — استدعِ «ذئب الليل» 🐺 بالهجوم: اضغطه في يدك ثم «استدعاء بهجوم».",
+  5: "🎓 خطوة ٥ من ١٠ — المعركة: اضغط تنين اللهب في ملعبك، ثم «هجوم»، ثم وحش الخصم المتوهّج (١٨٠٠ ضد ١٥٠٠).",
+  6: "🎓 خطوة ٦ من ١٠ — ملعب الخصم خالٍ! اضغط ذئب الليل، ثم «هجوم»، ثم اضغط شريط حياة الخصم في الأعلى لضربة مباشرة ١٥٠٠.",
+  7: "🎓 خطوة ٧ من ١٠ — اضغط «إنهاء الدور» ⏭️.",
+  8: "🎓 خطوة ٨ من ١٠ — الخصم تحصّن بـ«وحش الصخر» (دفاع ٢٠٠٠) وتنينك ١٨٠٠ لا يخترقه. عزّزه: اضغط «قوة التنين» 💪 في يدك ثم اضغط تنينك في الملعب.",
+  9: "🎓 خطوة ٩ من ١٠ — تنينك صار ٢٥٠٠! اضغطه، ثم «هجوم»، ثم وحش الصخر المتوهّج وحطّم الجدار.",
+  10: "🎓 خطوة ١٠ من ١٠ — الخاتمة: ملعب الخصم خالٍ وبقي له ١٤٠٠. هاجم بذئب الليل مباشرة واختم المباراة!"
+};
+const TUT_DONE = {
+  1: () => G.sides.me.field.some(m => m && m.cid === "flameDragon"),
+  2: () => G.sides.ai.lp <= 3200,
+  3: () => G.turn === "me" && G.turnNo === 3,
+  4: () => G.sides.me.field.some(m => m && m.cid === "nightWolf"),
+  5: () => G.sides.ai.grave.includes("nightWolf"),
+  6: () => G.sides.ai.lp <= 1400,
+  7: () => G.turn === "me" && G.turnNo === 5,
+  8: () => G.sides.me.field.some(m => m && m.cid === "flameDragon" && m.boost > 0),
+  9: () => G.sides.ai.grave.includes("rockBeast"),
+  10: () => G.over
+};
+function newTutorialGame() {
+  G = { turn: "me", turnNo: 1, over: false, sides: { me: newSide(), ai: newSide() } };
+  const script = ["healButterfly", "poisonScorpion", "sandKnight", "powerBoost", "fireball", "nightWolf", "flameDragon"];
+  const rest = DECKLIST.slice();
+  for (const cid of script) { const i = rest.indexOf(cid); if (i >= 0) rest.splice(i, 1); }
+  G.sides.me.deck = shuffle(rest).concat(script);
+  for (let i = 0; i < 5; i++) drawCard("me", true);
+  const aiHand = ["nightWolf", "rockBeast", "sandKnight", "deepBeast", "graveGhost"];
+  const restAi = DECKLIST.slice();
+  for (const cid of aiHand) { const i = restAi.indexOf(cid); if (i >= 0) restAi.splice(i, 1); }
+  G.sides.ai.deck = shuffle(restAi);
+  G.sides.ai.hand = aiHand.slice();
+  tut = { step: 1 };
+  sel = null; busy = false;
+  setLog("🎓 الجولة التعليمية بدأت — اتبع الشريط الذهبي خطوة بخطوة.", "");
+  render();
+}
+function tutAiTurn() {
+  if (G.over || G.turn !== "ai") { busy = false; return; }
+  const S = G.sides.ai;
+  const play = (cid, pos) => { const i = S.hand.indexOf(cid); if (i >= 0) doSummon("ai", i, pos, []); };
+  if (G.turnNo === 2) play("nightWolf", "atk");
+  else if (G.turnNo === 4) play("rockBeast", "def");
+  render();
+  setTimeout(() => { busy = false; if (!G.over) endTurn(); }, 1000);
+}
+function tutHandAllowed(cid) {
+  if (!tut) return true;
+  return { 1: "flameDragon", 2: "fireball", 4: "nightWolf", 8: "powerBoost" }[tut.step] === cid;
+}
+function tutFieldAllowed(side, i) {
+  if (!tut) return true;
+  const me = G.sides.me, ai = G.sides.ai;
+  if (sel && sel.kind === "attackTarget") {
+    if (side !== "ai" || !ai.field[i]) return false;
+    if (tut.step === 5) return ai.field[i].cid === "nightWolf";
+    if (tut.step === 9) return ai.field[i].cid === "rockBeast";
+    return false;
+  }
+  if (sel && sel.kind === "spellTarget") return side === "me" && !!me.field[i] && me.field[i].cid === "flameDragon";
+  if (side !== "me" || !me.field[i]) return false;
+  if (tut.step === 5 || tut.step === 9 || tut.step === 8) return me.field[i].cid === "flameDragon";
+  if (tut.step === 6 || tut.step === 10) return me.field[i].cid === "nightWolf";
+  return false;
+}
+function tutHint() {
+  setLog("🎓 اتبع الإرشاد الذهبي في الأعلى أولًا — خطوات الجولة التعليمية مرتبة.", "");
+  render();
+  const coach = document.getElementById("coach");
+  coach.classList.remove("shake"); void coach.offsetWidth; coach.classList.add("shake");
+}
+function tutCheck() {
+  if (!tut || G.over) return;
+  while (tut.step <= 10 && TUT_DONE[tut.step] && TUT_DONE[tut.step]()) tut.step++;
+}
+function renderCoach() {
+  const coach = document.getElementById("coach");
+  if (!tut || G.over) { coach.classList.add("hidden"); return; }
+  tutCheck();
+  if (tut.step > 10) { coach.classList.add("hidden"); return; }
+  coach.classList.remove("hidden");
+  coach.innerHTML = "<div>" + TUT_TEXT[tut.step] + "</div>";
+  const skip = document.createElement("button");
+  skip.className = "ghost"; skip.textContent = "تخطي التعليمية ✖";
+  skip.onclick = () => { tut = null; newGame(); };
+  coach.appendChild(skip);
+  const s = tut.step;
+  const handEls = document.getElementById("hand").children;
+  const wantCid = { 1: "flameDragon", 2: "fireball", 4: "nightWolf", 8: "powerBoost" }[s];
+  if (wantCid) G.sides.me.hand.forEach((cid, i) => { if (cid === wantCid && handEls[i]) handEls[i].classList.add("coach-glow"); });
+  if (s === 3 || s === 7) document.getElementById("btnEnd").classList.add("coach-glow");
+  const glowField = (side, cid) => {
+    const el = document.getElementById(side === "me" ? "fieldMe" : "fieldAi");
+    G.sides[side].field.forEach((m, i) => { if (m && m.cid === cid && el.children[i] && el.children[i].firstChild) el.children[i].firstChild.classList.add("coach-glow"); });
+  };
+  if (s === 5 || s === 8 || s === 9) glowField("me", "flameDragon");
+  if (s === 6 || s === 10) glowField("me", "nightWolf");
+  if (s === 5) glowField("ai", "nightWolf");
+  if (s === 9) glowField("ai", "rockBeast");
+}
+
 /* ================= بدء ================= */
 document.getElementById("btnStart").onclick = () => {
   document.getElementById("overlay").classList.add("hidden");
@@ -690,7 +819,20 @@ document.getElementById("btnNew").onclick = () => {
   document.getElementById("overlay").classList.add("hidden");
   newGame();
 };
-document.getElementById("btnEnd").onclick = () => { if (myTurnActive()) { sel = null; endTurn(); } };
+document.getElementById("btnEnd").onclick = () => {
+  if (!myTurnActive()) return;
+  if (tut && tut.step !== 3 && tut.step !== 7) { tutHint(); return; }
+  sel = null; endTurn();
+};
+document.getElementById("btnTutStart").onclick = () => {
+  document.getElementById("overlay").classList.add("hidden");
+  document.getElementById("ovRules").classList.remove("hidden");
+  newTutorialGame();
+};
+document.getElementById("btnTut").onclick = () => {
+  document.getElementById("overlay").classList.add("hidden");
+  newTutorialGame();
+};
 newGame();
 document.getElementById("overlay").classList.remove("hidden");
 </script>
