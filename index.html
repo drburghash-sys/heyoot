@@ -104,7 +104,7 @@
       <li>في دورك ارمِ النرد: الرقم خطوات توزّعها على لاعبيك كما تشاء.</li>
       <li>أي قطعة تحجب المربعات التي خلفها على خط حركتك: لا تتلوّن ولا يُلعب إليها.</li>
       <li>التمرير مجاني لزميل ضمن نطاق خطواتك المتبقية في أي اتجاه.</li>
-      <li>التسديد من بعيد ضمن النطاق: المرمى ٥ مناطق — الحارس يختار منطقته سرًا وأنت تختار منطقتك؛ التطابق تصدٍّ وترتد الكرة حرة قريبًا، والاختلاف هدف.</li>
+      <li>التسديد من بعيد ضمن النطاق: المرمى ٥ مناطق — الحارس يختار منطقته سرًا وأنت تختار منطقتك؛ التطابق تصدٍّ وترجع الكرة للحارس على خط مرماه وينتقل الدور لفريقه، والاختلاف هدف.</li>
       <li>ادخل مربع حامل الكرة لتخطفها: يتراجع لمربع فارغ ويسقط ويفوّت دوره التالي. وادخل مربع لاعب بلا كرة لإسقاطه (يسقط ويفوّت دوره التالي، وترجع أنت لمربعك).</li>
       <li>الفوز: أول من يسجل ٣ أهداف، أو الأعلى بعد ٤٠ دورًا، والتعادل بهدف ذهبي.</li>
     </ul>
@@ -359,18 +359,6 @@ function startShoot() {
   render(); sync();
   duelFlow();
 }
-function reboundHex(goalTeam) {
-  // مربع حر قريب من مرمى الفريق المدافع (goalTeam هو صاحب المرمى)
-  const front = goalTeam === 'B' ? { q: 0, r: MID } : { q: COLS - 1, r: MID };
-  const opts = [];
-  for (let q = 0; q < COLS; q++) for (let r = 0; r < ROWS; r++) {
-    if (at(q, r)) continue;
-    const d = hexDist({ q, r }, front);
-    if (d <= 2) opts.push({ q, r });
-  }
-  if (!opts.length) return freeNear(front.q, front.r);
-  return opts[Math.floor(Math.random() * opts.length)];
-}
 function resolveDuel() {
   const d = S.duel;
   if (!d || !d.keeperZone || !d.shooterZone) return;
@@ -378,10 +366,15 @@ function resolveDuel() {
   S.duel = null;
   if (d.keeperZone === d.shooterZone) {
     const defTeam = shooterTeam === 'B' ? 'R' : 'B';
-    const spot = reboundHex(defTeam);
-    S.ball = { kind: 'hex', q: spot.q, r: spot.r };
+    keeperReturn();
+    const gk = S.players.find(p => p.team === defTeam && p.gk);
+    if (gk) S.ball = { kind: 'player', id: gk.id };
     S.phase = 'move';
-    S.lastMsg = '🧤 تصدّى الحارس! ارتدت الكرة حرة قريبًا من المرمى';
+    endTurn();
+    S.lastMsg = '🧤 تصدّى الحارس! رجعت الكرة إليه على خط مرماه — دور فريقه الآن: ارمِ النرد';
+    selected = null;
+    render(); sync();
+    return;
   } else {
     onGoal(shooterTeam);
     return;
@@ -465,7 +458,7 @@ function endTurn() {
       render(); sync(); return;
     }
     S.golden = true;
-    S.lastMsg = 'تعادل بعد ٤٠ دورًا — الهدف الذهبي يحسم!';
+    S.lastMsg = 'تعادل بعد ١٠٠ دور — الهدف الذهبي يحسم!';
   } else {
     S.lastMsg = 'دور ' + (S.turn === 'B' ? 'الأزرق' : 'الأحمر') + ' — ارمِ النرد';
   }
