@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>مبارزة الوحوش</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+    background: radial-gradient(1200px 700px at 50% -10%, #3b2d63 0%, #1b1440 45%, #0d0a24 100%);
+    color: #f5f0dc; min-height: 100%; overflow-x: hidden;
+    user-select: none; -webkit-user-select: none;
+  }
+  #app { max-width: 540px; margin: 0 auto; padding: 8px 8px 18px; }
+  h1.title { text-align: center; font-size: 21px; color: #ffd54f; text-shadow: 0 2px 10px #000; letter-spacing: .5px; margin: 2px 0 6px; }
+  .lpbar { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  .lpbar .who { font-size: 13px; min-width: 62px; color: #cfc4ff; }
+  .lpbar .track { flex: 1; height: 16px; background: #241b4d; border: 1px solid #6a5acd; border-radius: 9px; overflow: hidden; }
+  .lpbar .fill { height: 100%; background: linear-gradient(90deg, #66bb6a, #aed581); transition: width .6s ease; }
+  .lpbar .fill.low { background: linear-gradient(90deg, #e53935, #ef9a9a); }
+  .lpbar .num { font-weight: bold; font-size: 15px; color: #ffd54f; min-width: 46px; text-align: left; font-variant-numeric: tabular-nums; }
+  .lpbar.hit .num { animation: dmgflash .5s; }
+  @keyframes dmgflash { 0% { color: #ff5252; transform: scale(1.5); } 100% { } }
+  .zone-label { font-size: 11px; color: #9d94d6; margin: 6px 2px 3px; display: flex; justify-content: space-between; }
+  .handbacks { display: flex; gap: 4px; min-height: 30px; align-items: center; }
+  .backcard { width: 22px; height: 30px; border-radius: 4px; background: linear-gradient(150deg, #8d6e63, #4e342e); border: 1px solid #d7ccc8; box-shadow: inset 0 0 0 3px #5d4037; }
+  .field { display: flex; gap: 8px; justify-content: center; min-height: 118px; }
+  .slot { width: 31%; max-width: 128px; min-height: 118px; border: 1.5px dashed #574b9e; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.03); position: relative; }
+  .slot.targetable { border-color: #ffd54f; border-style: solid; box-shadow: 0 0 12px #ffd54f88; cursor: pointer; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 20px #ffd54fcc; } }
+  .card {
+    width: 100%; max-width: 124px; border-radius: 10px; padding: 5px 6px 6px; color: #fff;
+    box-shadow: 0 3px 8px rgba(0,0,0,.55), inset 0 0 0 2px rgba(255,255,255,.25);
+    position: relative; transition: transform .15s ease; text-align: center;
+  }
+  .card .nm { font-size: 12.5px; font-weight: bold; line-height: 1.25; min-height: 30px; display: flex; align-items: center; justify-content: center; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+  .card .icon { font-size: 37px; line-height: 1.1; filter: drop-shadow(0 3px 4px rgba(0,0,0,.5)); }
+  .card .stars { font-size: 10px; color: #ffe082; letter-spacing: 1px; min-height: 13px; }
+  .card .stats { display: flex; justify-content: space-between; font-size: 12px; font-weight: bold; background: rgba(0,0,0,.35); border-radius: 6px; padding: 2px 6px; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .card .fx { font-size: 10px; line-height: 1.35; background: rgba(0,0,0,.28); border-radius: 6px; padding: 2px 4px; margin-top: 3px; min-height: 26px; }
+  .card.defpos { transform: rotate(-90deg) scale(.82); }
+  .card.boosted .stats { color: #a5d6a7; }
+  .card.spell { background: linear-gradient(160deg, #26a69a, #004d40); }
+  .attr-نار { background: linear-gradient(160deg, #ff7043, #b71c1c); }
+  .attr-ماء { background: linear-gradient(160deg, #29b6f6, #01579b); }
+  .attr-أرض { background: linear-gradient(160deg, #a1887f, #4e342e); }
+  .attr-ريح { background: linear-gradient(160deg, #9ccc65, #33691e); }
+  .attr-نور { background: linear-gradient(160deg, #ffee58, #f9a825); color: #4e342e; }
+  .attr-نور .nm { text-shadow: none; }
+  .attr-ظلام { background: linear-gradient(160deg, #7e57c2, #311b92); }
+  #midbar { margin: 8px 0 2px; background: rgba(0,0,0,.35); border: 1px solid #574b9e; border-radius: 10px; padding: 6px 10px; }
+  #turnInfo { font-size: 12.5px; color: #ffd54f; text-align: center; }
+  #log { font-size: 13px; text-align: center; min-height: 20px; margin-top: 2px; color: #fff; }
+  #logSub { font-size: 11px; text-align: center; color: #b3a9e8; min-height: 14px; }
+  #hand { display: flex; gap: 7px; overflow-x: auto; padding: 8px 2px 4px; min-height: 128px; }
+  #hand .card { flex: 0 0 104px; cursor: pointer; }
+  #hand .card.sel { outline: 3px solid #ffd54f; transform: translateY(-8px); }
+  .field .card.sel { outline: 3px solid #ffd54f; }
+  .field .card.trib { outline: 3px solid #ff8a65; }
+  #actionBar { display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; margin: 6px 0 2px; min-height: 40px; }
+  button {
+    font-family: inherit; font-size: 14.5px; font-weight: bold; border: none; border-radius: 10px;
+    padding: 9px 15px; cursor: pointer; color: #1b1440; background: linear-gradient(180deg, #ffd54f, #ffb300);
+    box-shadow: 0 3px 7px rgba(0,0,0,.45);
+  }
+  button:active { transform: scale(.96); }
+  button.ghost { background: #3d348b; color: #e8e4ff; }
+  button.danger { background: linear-gradient(180deg, #ef5350, #c62828); color: #fff; }
+  button:disabled { opacity: .45; }
+  #controls { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
+  .directTarget { cursor: pointer; border-radius: 10px; }
+  .directTarget.glow { box-shadow: 0 0 0 2px #ffd54f, 0 0 16px #ffd54f; animation: pulse 1s infinite; }
+  #overlay {
+    position: fixed; inset: 0; background: rgba(8,5,26,.93); z-index: 50; display: flex;
+    align-items: center; justify-content: center; padding: 18px;
+  }
+  #overlay .box { max-width: 480px; width: 100%; background: linear-gradient(170deg, #2c2160, #171138); border: 1.5px solid #ffd54f; border-radius: 16px; padding: 20px 18px; text-align: center; box-shadow: 0 10px 40px #000; max-height: 92vh; overflow-y: auto; }
+  #overlay h2 { color: #ffd54f; font-size: 24px; margin-bottom: 8px; }
+  #overlay p { font-size: 14px; line-height: 1.8; color: #e8e4ff; }
+  #overlay .rules { text-align: right; font-size: 13px; line-height: 1.9; margin: 10px 0; color: #d6cfFA; }
+  .hidden { display: none !important; }
+  .shake { animation: shake .4s; }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  #dmgPop { position: fixed; top: 34%; left: 50%; transform: translate(-50%,-50%); font-size: 44px; font-weight: bold; color: #ff5252; text-shadow: 0 3px 12px #000; z-index: 60; pointer-events: none; opacity: 0; transition: opacity .25s, transform .25s; }
+  #dmgPop.show { opacity: 1; transform: translate(-50%,-60%) scale(1.1); }
+  #dmgPop.heal { color: #69f0ae; }
+</style>
+</head>
+<body>
+<div id="app">
+  <h1 class="title">⚔️ مبارزة الوحوش 🐉</h1>
+
+  <div class="lpbar" id="lpAi"><span class="who">🤖 الخصم</span><div class="track"><div class="fill" id="fillAi"></div></div><span class="num" id="numAi">4000</span></div>
+  <div class="zone-label"><span>يد الخصم</span><span id="deckAiInfo"></span></div>
+  <div class="handbacks" id="handAi"></div>
+  <div class="zone-label"><span>وحوش الخصم</span><span>المقبرة: <b id="graveAi">0</b></span></div>
+  <div class="field" id="fieldAi"></div>
+
+  <div id="midbar">
+    <div id="turnInfo"></div>
+    <div id="log"></div>
+    <div id="logSub"></div>
+  </div>
+
+  <div class="zone-label"><span>وحوشك</span><span>المقبرة: <b id="graveMe">0</b></span></div>
+  <div class="field" id="fieldMe"></div>
+  <div class="lpbar" id="lpMe"><span class="who">🧑 أنت</span><div class="track"><div class="fill" id="fillMe"></div></div><span class="num" id="numMe">4000</span></div>
+
+  <div id="actionBar"></div>
+  <div class="zone-label"><span>يدك — اضغط بطاقة للعبها</span><span id="deckMeInfo"></span></div>
+  <div id="hand"></div>
+  <div id="controls">
+    <button id="btnEnd" class="danger">⏭️ إنهاء الدور</button>
+    <button id="btnNew" class="ghost">🔄 مبارزة جديدة</button>
+  </div>
+</div>
+
+<div id="dmgPop"></div>
+
+<div id="overlay">
+  <div class="box">
+    <h2 id="ovTitle">⚔️ مبارزة الوحوش 🐉</h2>
+    <p id="ovText">واجه الخصم ببطاقات الوحوش والسحر، وصفِّ نقاط حياته قبل أن يصفّي نقاطك!</p>
+    <div class="rules" id="ovRules">
+      • نقاط الحياة 4000 لكل لاعب — من تصل نقاطه صفرًا يخسر.<br>
+      • كل دور: اسحب بطاقة، استدعِ وحشًا واحدًا (هجوم ⚔️ أو دفاع 🛡️)، فعّل بطاقات سحر، وهاجم بكل وحوشك.<br>
+      • الوحوش القوية (٥ نجوم فأكثر) تحتاج تضحية: وحش من ملعبك للنجوم ٥–٦، ووحشان للنجوم ٧ فأكثر.<br>
+      • في المعركة: الأعلى هجومًا يدمّر خصمه ويخصم الفرق من نقاط حياته. المهاجم ضد وحش بوضعية الدفاع يدمّره إن تجاوز هجومُه دفاعَه دون ضرر (إلا الوحش «النافذ»).<br>
+      • إن كان ملعب خصمك خاليًا هاجم نقاط حياته مباشرة بكامل قوتك!
+    </div>
+    <button id="btnStart">🃏 ابدأ المبارزة</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= البيانات ================= */
+const CARDS = {
+  flameDragon: { name: "تنين اللهب الجائع", icon: "🐉", attr: "نار", lvl: 4, atk: 1800, def: 1200, fx: "" },
+  sandKnight:  { name: "فارس الرمال", icon: "🤺", attr: "أرض", lvl: 4, atk: 1700, def: 1500, fx: "" },
+  deepBeast:   { name: "وحش الأعماق", icon: "🦑", attr: "ماء", lvl: 4, atk: 1600, def: 1800, fx: "" },
+  stormFalcon: { name: "صقر العاصفة", icon: "🦅", attr: "ريح", lvl: 3, atk: 1400, def: 1000, fx: "عند استدعائه: ٣٠٠ ضرر للخصم", eff: "summonDmg300" },
+  darkGhoul:   { name: "غول الظلام", icon: "👹", attr: "ظلام", lvl: 5, atk: 2200, def: 1800, fx: "" },
+  lightAngel:  { name: "ملاك النور", icon: "👼", attr: "نور", lvl: 5, atk: 2300, def: 2000, fx: "" },
+  thunderDragon:{ name: "تنين الرعد الملكي", icon: "🐲", attr: "ريح", lvl: 7, atk: 2800, def: 2400, fx: "" },
+  rockBeast:   { name: "وحش الصخر", icon: "🗿", attr: "أرض", lvl: 3, atk: 1000, def: 2000, fx: "" },
+  nightWolf:   { name: "ذئب الليل", icon: "🐺", attr: "ظلام", lvl: 3, atk: 1500, def: 800, fx: "" },
+  fireMage:    { name: "ساحر النار", icon: "🧙", attr: "نار", lvl: 4, atk: 1500, def: 1500, fx: "عند استدعائه: ٤٠٠ ضرر للخصم", eff: "summonDmg400" },
+  healButterfly:{ name: "فراشة الشفاء", icon: "🦋", attr: "نور", lvl: 2, atk: 800, def: 1000, fx: "عند استدعائها: +٥٠٠ نقطة حياة لك", eff: "summonHeal500" },
+  deathShark:  { name: "قرش الموت", icon: "🦈", attr: "ماء", lvl: 6, atk: 2400, def: 1600, fx: "نافذ: ضرره يخترق وضعية الدفاع", eff: "piercing" },
+  mountainGiant:{ name: "عملاق الجبل", icon: "🧌", attr: "أرض", lvl: 6, atk: 2500, def: 2200, fx: "" },
+  graveGhost:  { name: "شبح المقبرة", icon: "👻", attr: "ظلام", lvl: 2, atk: 900, def: 600, fx: "عند تدميره: ٣٠٠ ضرر للخصم", eff: "deathDmg300" },
+  iceDragon:   { name: "تنين الثلج", icon: "🐉", attr: "ماء", lvl: 7, atk: 2700, def: 2500, fx: "" },
+  lightHero:   { name: "بطل الضوء", icon: "🦸", attr: "نور", lvl: 4, atk: 1850, def: 1100, fx: "" },
+  poisonScorpion:{ name: "عقرب السم", icon: "🦂", attr: "أرض", lvl: 3, atk: 1300, def: 1300, fx: "إن دمّر وحشًا بالمعركة: اسحب بطاقة", eff: "drawOnKill" },
+  boltBeast:   { name: "وحش البرق", icon: "⚡", attr: "ريح", lvl: 4, atk: 1700, def: 900, fx: "" },
+  fireball:    { name: "كرة النار", icon: "🔥", spell: true, fx: "٨٠٠ ضرر مباشر للخصم", eff: "fireball" },
+  powerBoost:  { name: "قوة التنين", icon: "💪", spell: true, fx: "+٧٠٠ هجوم لأحد وحوشك حتى نهاية الدور", eff: "boost" },
+  drawPower:   { name: "سحب القوة", icon: "🎴", spell: true, fx: "اسحب بطاقتين", eff: "draw2" },
+  revive:      { name: "إحياء الوحش", icon: "💫", spell: true, fx: "أعد وحشًا من مقبرتك إلى الملعب", eff: "revive" },
+  lightShield: { name: "درع النور", icon: "✨", spell: true, fx: "+١٠٠٠ نقطة حياة لك", eff: "heal1000" },
+  quake:       { name: "زلزال", icon: "🌋", spell: true, fx: "يدمّر أقوى وحش عند خصمك", eff: "quake" },
+  storm:       { name: "العاصفة المدمرة", icon: "🌀", spell: true, fx: "تدمّر كل الوحوش في الملعب", eff: "storm" },
+};
+const DECKLIST = [
+  "flameDragon","flameDragon","sandKnight","sandKnight","deepBeast","stormFalcon","stormFalcon",
+  "darkGhoul","lightAngel","thunderDragon","rockBeast","nightWolf","nightWolf","fireMage",
+  "healButterfly","deathShark","mountainGiant","graveGhost","iceDragon","lightHero",
+  "poisonScorpion","boltBeast",
+  "fireball","fireball","powerBoost","drawPower","revive","lightShield","quake","storm"
+]; // 30 بطاقة
+const START_LP = 4000, FIELD_MAX = 3;
+
+/* ================= الحالة ================= */
+let _uid = 0;
+let G = null;
+let sel = null;        // اختيار اللاعب الحالي
+let busy = false;      // أثناء دور الكمبيوتر أو الأنيميشن
+
+function mkInst(cid) { const c = CARDS[cid]; return { uid: ++_uid, cid, pos: "atk", attacked: false, summonedAt: -1, switchedAt: -1, boost: 0 }; }
+function newSide() { return { lp: START_LP, deck: [], hand: [], field: [null, null, null], grave: [], summoned: false }; }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function effAtk(m) { return CARDS[m.cid].atk + (m.boost || 0); }
+function other(side) { return side === "me" ? "ai" : "me"; }
+function sideName(side) { return side === "me" ? "أنت" : "الخصم"; }
+
+function newGame() {
+  G = { turn: "me", turnNo: 1, over: false, sides: { me: newSide(), ai: newSide() } };
+  for (const s of ["me", "ai"]) {
+    G.sides[s].deck = shuffle(DECKLIST.slice());
+    for (let i = 0; i < 5; i++) drawCard(s, true);
+  }
+  sel = null; busy = false;
+  setLog("المبارزة بدأت! دورك الأول — استدعِ وحوشك (لا هجوم في الدور الأول).", "");
+  render();
+}
+function drawCard(side, silent) {
+  const S = G.sides[side];
+  if (!S.deck.length) { if (!silent) gameOver(other(side), "نفدت بطاقات " + sideName(side)); return null; }
+  const cid = S.deck.pop();
+  S.hand.push(cid);
+  return cid;
+}
+
+/* ================= الضرر والتدمير ================= */
+function damage(side, amt, why) {
+  const S = G.sides[side];
+  S.lp = Math.max(0, S.lp - amt);
+  popDmg("-" + amt, false);
+  const bar = document.getElementById(side === "me" ? "lpMe" : "lpAi");
+  if (bar) { bar.classList.remove("hit"); void bar.offsetWidth; bar.classList.add("hit"); }
+  if (S.lp <= 0) gameOver(other(side), why || "");
+}
+function heal(side, amt) {
+  G.sides[side].lp += amt;
+  popDmg("+" + amt, true);
+}
+function popDmg(txt, isHeal) {
+  const el = document.getElementById("dmgPop");
+  el.textContent = txt; el.className = isHeal ? "show heal" : "show";
+  setTimeout(() => { el.className = ""; }, 800);
+}
+function destroyMonster(side, idx, byBattle) {
+  const S = G.sides[side];
+  const m = S.field[idx];
+  if (!m) return;
+  S.field[idx] = null;
+  S.grave.push(m.cid);
+  if (CARDS[m.cid].eff === "deathDmg300") {
+    setLog("💀 تأثير الشبح! ٣٠٠ ضرر لـ" + sideName(other(side)) + " عند تدميره.", "");
+    damage(other(side), 300, "تأثير شبح المقبرة");
+  }
+}
+function tributesNeeded(cid) { const l = CARDS[cid].lvl || 0; return l >= 7 ? 2 : l >= 5 ? 1 : 0; }
+function freeSlot(side) { return G.sides[side].field.indexOf(null); }
+function fieldCount(side) { return G.sides[side].field.filter(Boolean).length; }
+
+/* ================= الاستدعاء ================= */
+function doSummon(side, handIdx, pos, tribIdxs) {
+  const S = G.sides[side];
+  const cid = S.hand[handIdx];
+  if (!cid || CARDS[cid].spell) return false;
+  // التضحيات أولًا (تفتح مكانًا)
+  (tribIdxs || []).slice().sort((a, b) => b - a).forEach(i => { if (S.field[i]) { S.grave.push(S.field[i].cid); S.field[i] = null; } });
+  const slot = freeSlot(side);
+  if (slot < 0) return false;
+  S.hand.splice(handIdx, 1);
+  const m = mkInst(cid);
+  m.pos = pos; m.summonedAt = G.turnNo;
+  S.field[slot] = m;
+  S.summoned = true;
+  setLog("استدعى " + sideName(side) + " «" + CARDS[cid].name + "» بوضعية " + (pos === "atk" ? "الهجوم ⚔️" : "الدفاع 🛡️") + ".", "");
+  const eff = CARDS[cid].eff;
+  if (eff === "summonDmg300") { setLog("🦅 صقر العاصفة يضرب عند نزوله: ٣٠٠ ضرر!", ""); damage(other(side), 300, "تأثير صقر العاصفة"); }
+  if (eff === "summonDmg400") { setLog("🧙 ساحر النار يلقي تعويذته: ٤٠٠ ضرر!", ""); damage(other(side), 400, "تأثير ساحر النار"); }
+  if (eff === "summonHeal500") { setLog("🦋 فراشة الشفاء تمنح " + sideName(side) + " ٥٠٠ نقطة حياة.", ""); heal(side, 500); }
+  return true;
+}
+
+/* ================= السحر ================= */
+function castSpell(side, handIdx, target) {
+  const S = G.sides[side], O = G.sides[other(side)];
+  const cid = S.hand[handIdx];
+  if (!cid || !CARDS[cid].spell) return false;
+  const eff = CARDS[cid].eff;
+  const use = () => { S.hand.splice(handIdx, 1); S.grave.push(cid); };
+  if (eff === "fireball") { use(); setLog("🔥 كرة نار! ٨٠٠ ضرر مباشر لـ" + sideName(other(side)) + ".", ""); damage(other(side), 800, "كرة النار"); }
+  else if (eff === "draw2") { use(); drawCard(side); drawCard(side); setLog("🎴 " + sideName(side) + " سحب بطاقتين.", ""); }
+  else if (eff === "heal1000") { use(); setLog("✨ درع النور: +١٠٠٠ نقطة حياة لـ" + sideName(side) + ".", ""); heal(side, 1000); }
+  else if (eff === "boost") {
+    if (!target || !S.field[target.idx]) return false;
+    use(); const m = S.field[target.idx]; m.boost += 700;
+    setLog("💪 قوة التنين: +٧٠٠ هجوم لـ«" + CARDS[m.cid].name + "» حتى نهاية الدور.", "");
+  }
+  else if (eff === "revive") {
+    if (!target || S.grave[target.graveIdx] === undefined) return false;
+    const gcid = S.grave[target.graveIdx];
+    const slot = freeSlot(side);
+    if (slot < 0) return false;
+    use(); // بطاقة السحر تذهب للمقبرة
+    const gi = G.sides[side].grave.indexOf(gcid);
+    G.sides[side].grave.splice(gi, 1);
+    const m = mkInst(gcid); m.pos = target.pos || "atk"; m.summonedAt = G.turnNo;
+    G.sides[side].field[slot] = m;
+    setLog("💫 إحياء! عاد «" + CARDS[gcid].name + "» إلى ملعب " + sideName(side) + ".", "");
+  }
+  else if (eff === "quake") {
+    let best = -1, bestAtk = -1;
+    O.field.forEach((m, i) => { if (m && effAtk(m) > bestAtk) { bestAtk = effAtk(m); best = i; } });
+    if (best < 0) return false;
+    use(); const nm = CARDS[O.field[best].cid].name;
+    destroyMonster(other(side), best, false);
+    setLog("🌋 زلزال! دمّر أقوى وحوش الخصم «" + nm + "».", "");
+  }
+  else if (eff === "storm") {
+    use();
+    for (const s of ["me", "ai"]) for (let i = 0; i < 3; i++) if (G.sides[s].field[i]) destroyMonster(s, i, false);
+    setLog("🌀 العاصفة المدمرة اكتسحت الملعب كله!", "");
+  }
+  else return false;
+  return true;
+}
+
+/* ================= المعركة ================= */
+function canAttack(side, idx) {
+  const S = G.sides[side], m = S.field[idx];
+  if (!m || G.over) return false;
+  if (G.turnNo === 1) return false;               // لا هجوم في أول دور بالمباراة
+  if (m.pos !== "atk" || m.attacked) return false;
+  return true;
+}
+function resolveAttack(side, aIdx, target) {
+  const S = G.sides[side], O = G.sides[other(side)];
+  const a = S.field[aIdx];
+  if (!a || !canAttack(side, aIdx)) return;
+  a.attacked = true;
+  const aAtk = effAtk(a);
+  if (target.type === "direct") {
+    setLog("💥 هجوم مباشر! «" + CARDS[a.cid].name + "» يضرب " + sideName(other(side)) + " بـ" + aAtk + ".", "");
+    damage(other(side), aAtk, "هجوم مباشر");
+    return;
+  }
+  const d = O.field[target.idx];
+  if (!d) return;
+  const dName = CARDS[d.cid].name, aName = CARDS[a.cid].name;
+  if (d.pos === "atk") {
+    const dAtk = effAtk(d);
+    if (aAtk > dAtk) {
+      destroyMonster(other(side), target.idx, true);
+      setLog("⚔️ «" + aName + "» دمّر «" + dName + "»! و" + sideName(other(side)) + " يخسر " + (aAtk - dAtk) + ".", "");
+      if (CARDS[a.cid].eff === "drawOnKill") { drawCard(side); setLog("🦂 عقرب السم: اسحب بطاقة.", ""); }
+      damage(other(side), aAtk - dAtk, "ضرر معركة");
+    } else if (aAtk < dAtk) {
+      destroyMonster(side, aIdx, true);
+      setLog("⚔️ «" + dName + "» صدّ الهجوم ودمّر «" + aName + "»! و" + sideName(side) + " يخسر " + (dAtk - aAtk) + ".", "");
+      damage(side, dAtk - aAtk, "ضرر معركة");
+    } else {
+      destroyMonster(other(side), target.idx, true);
+      destroyMonster(side, aIdx, true);
+      setLog("⚔️ تعادل القوة! تدمّر الوحشان معًا «" + aName + "» و«" + dName + "».", "");
+    }
+  } else { // وضعية دفاع
+    const dDef = CARDS[d.cid].def;
+    if (aAtk > dDef) {
+      destroyMonster(other(side), target.idx, true);
+      if (CARDS[a.cid].eff === "drawOnKill") { drawCard(side); setLog("🦂 عقرب السم: اسحب بطاقة.", ""); }
+      if (CARDS[a.cid].eff === "piercing") {
+        setLog("🦈 قرش الموت نافذ! دمّر «" + dName + "» واخترق بـ" + (aAtk - dDef) + " ضرر.", "");
+        damage(other(side), aAtk - dDef, "ضرر نافذ");
+      } else setLog("⚔️ «" + aName + "» حطّم دفاع «" + dName + "» ودمّره.", "");
+    } else if (aAtk < dDef) {
+      setLog("🛡️ دفاع «" + dName + "» صمد! و" + sideName(side) + " يخسر " + (dDef - aAtk) + ".", "");
+      damage(side, dDef - aAtk, "ارتداد الدفاع");
+    } else setLog("🛡️ دفاع «" + dName + "» صمد تمامًا — لا ضرر.", "");
+  }
+}
+
+/* ================= نهاية الدور والمباراة ================= */
+function endTurn() {
+  if (G.over) return;
+  const cur = G.sides[G.turn];
+  cur.field.forEach(m => { if (m) m.boost = 0; });   // انتهت تعزيزات دوره
+  G.turn = other(G.turn);
+  G.turnNo++;
+  const S = G.sides[G.turn];
+  S.summoned = false;
+  S.field.forEach(m => { if (m) m.attacked = false; });
+  sel = null;
+  drawCard(G.turn);   // سحب بداية الدور (البادئ بدأ بخمس بطاقات جاهزة)
+  if (G.over) { render(); return; }
+  setLog("دور " + sideName(G.turn) + " (" + Math.ceil(G.turnNo / 2) + ") — " + (G.turn === "me" ? "اسحب وخطّط هجومك!" : "الخصم يفكّر…"), "");
+  render();
+  if (G.turn === "ai" && !G.over) { busy = true; setTimeout(aiTurn, 750); }
+}
+function gameOver(winner, why) {
+  if (G.over) return;
+  G.over = true; busy = false;
+  const ov = document.getElementById("overlay");
+  document.getElementById("ovTitle").textContent = winner === "me" ? "🏆 فزت بالمبارزة!" : "💀 خسرت المبارزة";
+  document.getElementById("ovText").textContent = (why ? why + " — " : "") + (winner === "me" ? "صفّيت نقاط حياة الخصم. مبارزة رائعة!" : "صفّى الخصم نقاط حياتك. جرّب تشكيلة هجوم أسرع!");
+  document.getElementById("ovRules").classList.add("hidden");
+  document.getElementById("btnStart").textContent = "🃏 مبارزة جديدة";
+  ov.classList.remove("hidden");
+  render();
+}
+
+/* ================= ذكاء الخصم ================= */
+function aiTurn() {
+  if (G.over || G.turn !== "ai") { busy = false; return; }
+  const S = G.sides.ai, O = G.sides.me;
+  const step = (fn, delay) => new Promise(r => setTimeout(() => { const v = fn(); render(); r(v); }, delay));
+  (async () => {
+    // سحر هجومي/عام
+    await step(() => aiCastSimple(), 500);
+    if (G.over) { busy = false; return; }
+    // استدعاء
+    await step(() => aiSummon(), 600);
+    if (G.over) { busy = false; return; }
+    // إحياء/تعزيز بعد الاستدعاء
+    await step(() => aiCastTargeted(), 500);
+    if (G.over) { busy = false; return; }
+    // هجمات متتالية
+    for (let i = 0; i < 3; i++) {
+      if (G.over) break;
+      const did = await step(() => aiAttackOnce(), 650);
+      if (!did) break;
+    }
+    if (G.over) { busy = false; return; }
+    busy = false;
+    endTurn();
+  })();
+}
+function aiCastSimple() {
+  const S = G.sides.ai, O = G.sides.me;
+  let again = true;
+  while (again && !G.over) {
+    again = false;
+    for (let i = 0; i < S.hand.length; i++) {
+      const cid = S.hand[i], c = CARDS[cid];
+      if (!c.spell) continue;
+      if (c.eff === "fireball") { castSpell("ai", i); again = true; break; }
+      if (c.eff === "draw2") { castSpell("ai", i); again = true; break; }
+      if (c.eff === "heal1000" && S.lp <= 2600) { castSpell("ai", i); again = true; break; }
+      if (c.eff === "quake" && O.field.some(m => m && effAtk(m) >= 1700)) { castSpell("ai", i); again = true; break; }
+      if (c.eff === "storm") {
+        const mySum = S.field.reduce((t, m) => t + (m ? effAtk(m) : 0), 0);
+        const opSum = O.field.reduce((t, m) => t + (m ? effAtk(m) : 0), 0);
+        if (opSum - mySum >= 1400) { castSpell("ai", i); again = true; break; }
+      }
+    }
+  }
+}
+function aiSummon() {
+  const S = G.sides.ai;
+  if (S.summoned) return;
+  const cands = S.hand.map((cid, i) => ({ cid, i })).filter(x => !CARDS[x.cid].spell)
+    .sort((a, b) => CARDS[b.cid].atk - CARDS[a.cid].atk);
+  for (const cand of cands) {
+    const need = tributesNeeded(cand.cid);
+    const mine = S.field.map((m, i) => ({ m, i })).filter(x => x.m);
+    if (need === 0 && freeSlot("ai") >= 0) {
+      const pos = (CARDS[cand.cid].def >= 1900 && CARDS[cand.cid].atk < 1300) ? "def" : "atk";
+      doSummon("ai", cand.i, pos, []); return;
+    }
+    if (need > 0 && mine.length >= need) {
+      const weakest = mine.slice().sort((a, b) => effAtk(a.m) - effAtk(b.m)).slice(0, need);
+      if (CARDS[cand.cid].atk >= effAtk(weakest[weakest.length - 1].m) + 500) {
+        doSummon("ai", cand.i, "atk", weakest.map(x => x.i)); return;
+      }
+    }
+  }
+}
+function aiCastTargeted() {
+  const S = G.sides.ai, O = G.sides.me;
+  // إحياء أقوى وحش بالمقبرة
+  const ri = S.hand.indexOf("revive");
+  if (ri >= 0 && freeSlot("ai") >= 0) {
+    let best = -1, bestAtk = 1599;
+    S.grave.forEach((cid, gi) => { if (!CARDS[cid].spell && CARDS[cid].atk > bestAtk) { bestAtk = CARDS[cid].atk; best = gi; } });
+    if (best >= 0) castSpell("ai", ri, { graveIdx: best, pos: "atk" });
+  }
+  // تعزيز: إن فتح قتلًا أو هجومًا مباشرًا
+  const bi = S.hand.indexOf("powerBoost");
+  if (bi >= 0) {
+    const attackers = S.field.map((m, i) => ({ m, i })).filter(x => x.m && x.m.pos === "atk" && !x.m.attacked);
+    if (attackers.length) {
+      const oppEmpty = O.field.every(m => !m);
+      let tgt = null;
+      if (oppEmpty) tgt = attackers.sort((a, b) => effAtk(b.m) - effAtk(a.m))[0];
+      else for (const a of attackers) {
+        const cur = effAtk(a.m), boosted = cur + 700;
+        const killable = O.field.some(d => d && (d.pos === "atk" ? (cur <= effAtk(d) && boosted > effAtk(d)) : (cur <= CARDS[d.cid].def && boosted > CARDS[d.cid].def)));
+        if (killable) { tgt = a; break; }
+      }
+      if (tgt) castSpell("ai", S.hand.indexOf("powerBoost"), { idx: tgt.i });
+    }
+  }
+}
+function aiAttackOnce() {
+  const S = G.sides.ai, O = G.sides.me;
+  for (let i = 0; i < 3; i++) {
+    const m = S.field[i];
+    if (!m || !canAttack("ai", i)) continue;
+    const myAtk = effAtk(m);
+    if (O.field.every(x => !x)) { resolveAttack("ai", i, { type: "direct" }); return true; }
+    let bestT = -1, bestScore = 0;
+    O.field.forEach((d, di) => {
+      if (!d) return;
+      let score = -1;
+      if (d.pos === "atk") { if (myAtk > effAtk(d)) score = 1000 + (myAtk - effAtk(d)); }
+      else { if (myAtk > CARDS[d.cid].def) score = 900 + (CARDS[m.cid].eff === "piercing" ? (myAtk - CARDS[d.cid].def) : 0); }
+      if (score > bestScore) { bestScore = score; bestT = di; }
+    });
+    if (bestT >= 0) { resolveAttack("ai", i, { type: "monster", idx: bestT }); return true; }
+  }
+  return false;
+}
+
+/* ================= العرض ================= */
+function setLog(main, sub) {
+  G._log = main; G._logSub = sub || "";
+}
+function cardHTML(cid, inst, extraCls) {
+  const c = CARDS[cid];
+  if (c.spell) return `<div class="card spell ${extraCls || ""}"><div class="nm">${c.name}</div><div class="icon">${c.icon}</div><div class="stars">بطاقة سحر</div><div class="fx">${c.fx}</div></div>`;
+  const stars = "★".repeat(c.lvl);
+  const boosted = inst && inst.boost ? " boosted" : "";
+  const stats = inst
+    ? `<div class="stats"><span>⚔️ ${effAtk(inst)}</span><span>🛡️ ${c.def}</span></div>`
+    : `<div class="stats"><span>⚔️ ${c.atk}</span><span>🛡️ ${c.def}</span></div>`;
+  return `<div class="card attr-${c.attr} ${extraCls || ""}${boosted}"><div class="nm">${c.name}</div><div class="icon">${c.icon}</div><div class="stars">${stars}</div>${stats}${c.fx ? `<div class="fx">${c.fx}</div>` : ""}</div>`;
+}
+function render() {
+  if (!G) return;
+  const me = G.sides.me, ai = G.sides.ai;
+  for (const [side, S] of [["me", me], ["ai", ai]]) {
+    document.getElementById(side === "me" ? "numMe" : "numAi").textContent = S.lp;
+    const fill = document.getElementById(side === "me" ? "fillMe" : "fillAi");
+    fill.style.width = Math.max(0, Math.min(100, S.lp / START_LP * 100)) + "%";
+    fill.classList.toggle("low", S.lp <= 1200);
+    document.getElementById(side === "me" ? "graveMe" : "graveAi").textContent = S.grave.length;
+    document.getElementById(side === "me" ? "deckMeInfo" : "deckAiInfo").textContent = "المجموعة: " + S.deck.length;
+  }
+  document.getElementById("handAi").innerHTML = ai.hand.map(() => `<div class="backcard"></div>`).join("");
+  const renderField = (side, S, elId) => {
+    const el = document.getElementById(elId);
+    el.innerHTML = "";
+    S.field.forEach((m, i) => {
+      const slot = document.createElement("div");
+      slot.className = "slot";
+      if (m) {
+        slot.innerHTML = cardHTML(m.cid, m, m.pos === "def" ? "defpos" : "");
+        if (side === "me" && sel && sel.kind === "field" && sel.idx === i) slot.firstChild.classList.add("sel");
+        if (side === "me" && sel && sel.kind === "tribute" && sel.tributes.includes(i)) slot.firstChild.classList.add("trib");
+        if (side === "ai" && sel && sel.kind === "attackTarget") slot.classList.add("targetable");
+        slot.onclick = () => onFieldTap(side, i);
+      } else if (side === "ai" && sel && sel.kind === "attackTarget") {
+        // خانة فارغة لا تُضغط — الهجوم المباشر من شريط الإجراءات
+      }
+      el.appendChild(slot);
+    });
+  };
+  renderField("me", me, "fieldMe");
+  renderField("ai", ai, "fieldAi");
+  const hand = document.getElementById("hand");
+  hand.innerHTML = "";
+  me.hand.forEach((cid, i) => {
+    const d = document.createElement("div");
+    d.innerHTML = cardHTML(cid, null, "");
+    const card = d.firstChild;
+    if (sel && sel.kind === "hand" && sel.idx === i) card.classList.add("sel");
+    card.onclick = () => onHandTap(i);
+    hand.appendChild(card);
+  });
+  document.getElementById("turnInfo").textContent = G.over ? "انتهت المبارزة" :
+    (G.turn === "me" ? "🟢 دورك" : "🔴 دور الخصم") + " — الجولة " + Math.ceil(G.turnNo / 2) + (G.turnNo === 1 ? " • لا هجوم في الدور الأول" : "");
+  document.getElementById("log").textContent = G._log || "";
+  document.getElementById("logSub").textContent = G._logSub || "";
+  document.getElementById("btnEnd").disabled = busy || G.over || G.turn !== "me";
+  // الهجوم المباشر: إبراز شريط حياة الخصم عند اختيار مهاجم وملعبه خالٍ
+  const lpAi = document.getElementById("lpAi");
+  const directOk = sel && sel.kind === "attackTarget" && ai.field.every(m => !m);
+  lpAi.classList.toggle("glow", !!directOk);
+  lpAi.classList.toggle("directTarget", !!directOk);
+  lpAi.onclick = directOk ? () => { const a = sel.attacker; sel = null; resolveAttack("me", a, { type: "direct" }); render(); } : null;
+  renderActions();
+}
+function btn(label, fn, cls) {
+  const b = document.createElement("button");
+  b.textContent = label; if (cls) b.className = cls;
+  b.onclick = fn; return b;
+}
+function renderActions() {
+  const bar = document.getElementById("actionBar");
+  bar.innerHTML = "";
+  if (!G || G.over || busy || G.turn !== "me") return;
+  const me = G.sides.me;
+  const cancel = () => { sel = null; render(); };
+  if (!sel) { bar.appendChild(btn("اختر بطاقة من يدك أو اضغط وحشك للهجوم", () => {}, "ghost")).disabled = true; return; }
+  if (sel.kind === "hand") {
+    const cid = me.hand[sel.idx], c = CARDS[cid];
+    if (!c) { sel = null; return; }
+    if (c.spell) {
+      if (c.eff === "boost") {
+        if (!me.field.some(Boolean)) { bar.appendChild(btn("لا وحوش عندك للتعزيز", () => {}, "ghost")).disabled = true; }
+        else bar.appendChild(btn("اختر وحشك من الملعب لتعزيزه +٧٠٠", () => {}, "ghost")).disabled = true;
+      } else if (c.eff === "revive") {
+        const monsters = me.grave.map((g, gi) => ({ g, gi })).filter(x => !CARDS[x.g].spell);
+        if (!monsters.length || freeSlot("me") < 0) { bar.appendChild(btn("لا وحش في مقبرتك أو الملعب ممتلئ", () => {}, "ghost")).disabled = true; }
+        else monsters.forEach(x => bar.appendChild(btn("💫 " + CARDS[x.g].name + " (⚔️" + CARDS[x.g].atk + ")", () => {
+          if (castSpell("me", sel.idx, { graveIdx: x.gi, pos: "atk" })) sel = null; render();
+        })));
+      } else {
+        bar.appendChild(btn("✨ تفعيل «" + c.name + "»", () => { if (castSpell("me", sel.idx)) sel = null; render(); }));
+      }
+    } else {
+      const need = tributesNeeded(cid);
+      if (me.summoned) { bar.appendChild(btn("استدعيت وحشًا هذا الدور", () => {}, "ghost")).disabled = true; }
+      else if (need === 0 && freeSlot("me") < 0) { bar.appendChild(btn("الملعب ممتلئ (٣ وحوش)", () => {}, "ghost")).disabled = true; }
+      else {
+        bar.appendChild(btn("⚔️ استدعاء بهجوم", () => startSummonFlow(sel.idx, "atk", need)));
+        bar.appendChild(btn("🛡️ استدعاء بدفاع", () => startSummonFlow(sel.idx, "def", need)));
+        if (need) bar.appendChild(btn("يحتاج " + need + " تضحية", () => {}, "ghost")).disabled = true;
+      }
+    }
+    bar.appendChild(btn("إلغاء", cancel, "ghost"));
+    return;
+  }
+  if (sel.kind === "tribute") {
+    bar.appendChild(btn("اختر " + sel.need + " وحشًا من ملعبك للتضحية (" + sel.tributes.length + "/" + sel.need + ")", () => {}, "ghost")).disabled = true;
+    bar.appendChild(btn("إلغاء", cancel, "ghost"));
+    return;
+  }
+  if (sel.kind === "field") {
+    const m = me.field[sel.idx];
+    if (!m) { sel = null; return; }
+    if (canAttack("me", sel.idx)) bar.appendChild(btn("⚔️ هجوم بـ«" + CARDS[m.cid].name + "»", () => { sel = { kind: "attackTarget", attacker: sel.idx }; setLog("اختر هدف الهجوم: وحش الخصم" + (G.sides.ai.field.every(x => !x) ? " أو اضغط شريط حياة الخصم للهجوم المباشر" : "") + ".", ""); render(); }));
+    if (!m.attacked && m.summonedAt !== G.turnNo && m.switchedAt !== G.turnNo) bar.appendChild(btn("🔄 تبديل الوضعية (" + (m.pos === "atk" ? "إلى دفاع" : "إلى هجوم") + ")", () => {
+      m.pos = m.pos === "atk" ? "def" : "atk"; m.switchedAt = G.turnNo; sel = null;
+      setLog("بدّل «" + CARDS[m.cid].name + "» وضعيته.", ""); render();
+    }));
+    bar.appendChild(btn("إلغاء", cancel, "ghost"));
+    return;
+  }
+  if (sel.kind === "attackTarget") {
+    bar.appendChild(btn("اضغط وحش الخصم لمهاجمته", () => {}, "ghost")).disabled = true;
+    bar.appendChild(btn("إلغاء", cancel, "ghost"));
+    return;
+  }
+  if (sel.kind === "spellTarget") {
+    bar.appendChild(btn("اختر وحشك من الملعب لتعزيزه", () => {}, "ghost")).disabled = true;
+    bar.appendChild(btn("إلغاء", cancel, "ghost"));
+    return;
+  }
+}
+function startSummonFlow(handIdx, pos, need) {
+  if (need === 0) { if (doSummon("me", handIdx, pos, [])) sel = null; render(); return; }
+  sel = { kind: "tribute", handIdx, pos, need, tributes: [] };
+  setLog("اختر " + need + " من وحوشك للتضحية بـ«" + CARDS[G.sides.me.hand[handIdx]].name + "».", "");
+  render();
+}
+
+/* ================= إدخال اللاعب ================= */
+function myTurnActive() { return G && !G.over && !busy && G.turn === "me"; }
+function onHandTap(i) {
+  if (!myTurnActive()) return;
+  const cid = G.sides.me.hand[i], c = CARDS[cid];
+  if (c.spell && c.eff === "boost") { sel = { kind: "spellTarget", handIdx: i }; setLog("اختر وحشك من الملعب لتعزيزه +٧٠٠.", ""); render(); return; }
+  sel = { kind: "hand", idx: i };
+  render();
+}
+function onFieldTap(side, i) {
+  if (!myTurnActive()) return;
+  const me = G.sides.me;
+  if (sel && sel.kind === "attackTarget" && side === "ai") {
+    const a = sel.attacker; sel = null;
+    resolveAttack("me", a, { type: "monster", idx: i });
+    render(); return;
+  }
+  if (side !== "me") return;
+  if (sel && sel.kind === "tribute") {
+    if (!me.field[i]) return;
+    const t = sel.tributes;
+    const at = t.indexOf(i);
+    if (at >= 0) t.splice(at, 1); else t.push(i);
+    if (t.length >= sel.need) {
+      const { handIdx, pos } = sel; const tr = t.slice(); sel = null;
+      doSummon("me", handIdx, pos, tr);
+    }
+    render(); return;
+  }
+  if (sel && sel.kind === "spellTarget") {
+    if (!me.field[i]) return;
+    const handIdx = sel.handIdx; sel = null;
+    castSpell("me", handIdx, { idx: i });
+    render(); return;
+  }
+  if (me.field[i]) { sel = { kind: "field", idx: i }; render(); }
+}
+
+/* ================= بدء ================= */
+document.getElementById("btnStart").onclick = () => {
+  document.getElementById("overlay").classList.add("hidden");
+  document.getElementById("ovRules").classList.remove("hidden");
+  newGame();
+};
+document.getElementById("btnNew").onclick = () => {
+  document.getElementById("overlay").classList.add("hidden");
+  newGame();
+};
+document.getElementById("btnEnd").onclick = () => { if (myTurnActive()) { sel = null; endTurn(); } };
+newGame();
+document.getElementById("overlay").classList.remove("hidden");
+</script>
+</body>
+</html>
